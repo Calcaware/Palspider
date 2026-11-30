@@ -619,6 +619,98 @@ func TestDiscardLastURLDropLeavesFrontierAlone(t *testing.T) {
 	}
 }
 
+func TestDiscardURLDropByURLKeepsOtherDrops(t *testing.T) {
+	e := New(1, 10, 0, nil)
+	first := "https://example.com/a"
+	second := "https://example.com/b"
+	third := "https://example.com/c"
+	for _, rawURL := range []string{first, second, third} {
+		e.Seed(rawURL)
+		if !e.DropURL(rawURL) {
+			t.Fatalf("DropURL returned false for %q", rawURL)
+		}
+	}
+
+	gotURL, found := e.DiscardURLDropByURL("HTTPS://EXAMPLE.COM/b/")
+	if gotURL != second || !found {
+		t.Fatalf("DiscardURLDropByURL = %q %v, want %q and true", gotURL, found, second)
+	}
+	if drops := e.URLDropsInfo(); len(drops) != 2 || drops[0].URL != third ||
+		drops[1].URL != first {
+		t.Fatalf("URL drops after a selected discard = %+v, want %q then %q", drops, third, first)
+	}
+	if snap := e.QueueSnapshot("", 0, 0); snap.Total != 0 || len(snap.URLDrops) != 2 {
+		t.Errorf("frontier after a selected discard = %+v, want an empty queue and two drops", snap)
+	}
+	e.mu.Lock()
+	_, visited := e.visited[second]
+	_, pending := e.pending[second]
+	e.mu.Unlock()
+	if !visited || pending {
+		t.Errorf("discarded URL visited %v pending %v, want visited and not pending", visited, pending)
+	}
+
+	if gotURL, found := e.DiscardURLDropByURL("https://example.com/missing"); gotURL !=
+		"https://example.com/missing" || found {
+		t.Errorf("unknown selected discard = %q %v, want the normalized URL and false", gotURL, found)
+	}
+	if drops := e.URLDropsInfo(); len(drops) != 2 {
+		t.Fatalf("URL drops after an unknown selected discard = %+v, want both kept", drops)
+	}
+
+	if gotURL, found := e.DiscardURLDropByURL(first); gotURL != first || !found {
+		t.Fatalf("selected discard of the oldest drop = %q %v, want %q and true", gotURL, found, first)
+	}
+	if info := e.LastURLDropInfo(); info == nil || info.URL != third {
+		t.Fatalf("last URL drop = %+v, want %q after the older records were discarded", info, third)
+	}
+	if gotURL, restored := e.UndoDropURL(); gotURL != third || !restored {
+		t.Errorf("UndoDropURL after selected discards = %q %v, want %q and true", gotURL, restored, third)
+	}
+}
+
+func TestDiscardURLDropByURLSurvivesRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "engine.db")
+	st, err := store.Open(path)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+
+	first := "https://example.com/a"
+	second := "https://example.com/b"
+	e := New(1, 10, 0, st)
+	e.Seed(first)
+	e.Seed(second)
+	if !e.DropURL(first) || !e.DropURL(second) {
+		t.Fatal("DropURL returned false for a queued URL")
+	}
+	if _, found := e.DiscardURLDropByURL(first); !found {
+		t.Fatal("DiscardURLDropByURL did not find the older drop")
+	}
+	if err := st.Close(); err != nil {
+		t.Fatalf("close store: %v", err)
+	}
+
+	st, err = store.Open(path)
+	if err != nil {
+		t.Fatalf("reopen store: %v", err)
+	}
+	defer st.Close()
+	again := New(1, 10, 0, st)
+	if err := again.Restore(); err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	if drops := again.URLDropsInfo(); len(drops) != 1 || drops[0].URL != second {
+		t.Fatalf("URL drops after restart = %+v, want only %q", drops, second)
+	}
+	if gotURL, found := again.DiscardURLDropByURL(second); gotURL != second || !found {
+		t.Errorf("selected discard after restart = %q %v, want %q and true", gotURL, found, second)
+	}
+	if info := again.LastURLDropInfo(); info != nil {
+		t.Errorf("last URL drop after the history was discarded = %+v, want nil", info)
+	}
+}
+
 func TestUndoDropURLSurvivesRestart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "engine.db")
 	st, err := store.Open(path)

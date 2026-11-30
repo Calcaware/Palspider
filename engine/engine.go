@@ -1295,6 +1295,33 @@ func (e *Engine) DiscardLastURLDrop() bool {
 	return true
 }
 
+// DiscardURLDropByURL forgets one selected URL from the recent single drop
+// history without touching the frontier. The URL is normalized the same way
+// the crawler normalizes seeds and discovered links. Other drops remain
+// available for undo or discard. It returns the normalized URL and whether the
+// history held a drop for it.
+func (e *Engine) DiscardURLDropByURL(rawURL string) (string, bool) {
+	normalized := crawler.NormalizeURL(rawURL)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.lastURLDrop == nil {
+		return normalized, false
+	}
+	idx := -1
+	for i, item := range e.lastURLDrop.items {
+		if item.url == normalized {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return normalized, false
+	}
+	e.lastURLDrop = removeURLDropAt(e.lastURLDrop, idx)
+	e.saveLastURLDropLocked()
+	return normalized, true
+}
+
 // LastURLDropInfo describes the newest single drop that UndoDropURL would
 // restore, or nil when there is nothing to undo.
 func (e *Engine) LastURLDropInfo() *DroppedURL {

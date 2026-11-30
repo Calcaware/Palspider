@@ -55,8 +55,8 @@ deduplicated by URL, and peer lists gossip automatically.
   windows it held, or forgotten with another click when the drop should stay
   in place. The last single URL drop has its own undo and forget buttons, so
   it is not consumed by a bulk action. Recent single drops are listed in the
-  dialog, and any one of them can be restored by URL. Both undo records are
-  persisted and survive a restart.
+  dialog, and any one of them can be restored or forgotten by URL. Both undo
+  records are persisted and survive a restart.
 - **P2P mesh** - add peer nodes from the Settings modal; queries fan out
   concurrently with a hard 2 s time budget, results merge deduplicated by URL,
   peer lists gossip on contact, and peers track last-seen status.
@@ -284,7 +284,7 @@ Full reference with request/response examples: [docs/API.md](docs/API.md).
 | `POST /api/crawl/queue/undo/discard` | Forget the remembered bulk drop without changing the frontier. The dropped URLs stay skipped. |
 | `POST /api/crawl/queue/undo/url` | Restore the URL removed by the last single drop, keeping its depth and retry window. |
 | `POST /api/crawl/queue/undo/url/select` | `{"url":"..."}` - restore a chosen URL from the recent single drop history. |
-| `POST /api/crawl/queue/undo/url/discard` | Forget the newest remembered single URL drop without changing the frontier. |
+| `POST /api/crawl/queue/undo/url/discard` | Forget a single URL drop without changing the frontier. An empty body forgets the newest record; a `url` body forgets that selected record. |
 | `POST /api/crawl` | `{"url":"https://..."}` - seed a URL, returns `202` with the normalized URL. |
 | `POST /api/crawl/pause` | Stop the workers from picking up new URLs. |
 | `POST /api/crawl/resume` | Let the workers pick up URLs again. |

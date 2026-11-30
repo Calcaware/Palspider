@@ -124,7 +124,8 @@ Tasks:
 - [x] Add an undo for a single frontier URL drop.
 - [x] Persist the last single URL drop so its undo survives a restart.
 - [x] Add an undo for a specific dropped URL selected by URL instead of only the most recent one.
-- [ ] Add a way to discard a specific remembered URL drop instead of only the newest one.
+- [x] Add a way to discard a specific remembered URL drop instead of only the newest one.
+- [ ] Add a bulk forget action for the recent URL drop history so several remembered drops can be discarded without clearing the frontier.
 - [ ] Add a restart control for the crawler; pause and resume are already available.
 - [ ] Add per-domain crawl budgets and priority scheduling.
 - [ ] Add domain-level status and queue backlog display.

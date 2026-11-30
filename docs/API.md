@@ -331,7 +331,8 @@ waiting on a retry. `lastDrop` is present when a bulk host drop can still be
 undone, with the host, URL count, and RFC 3339 time of the drop. `lastUrlDrop`
 holds the URL and RFC 3339 time of the most recent single drop that can still
 be undone. `urlDrops` lists up to 100 recent single drops, newest first, so a
-particular URL can be restored with `POST /api/crawl/queue/undo/url/select`.
+particular URL can be restored with `POST /api/crawl/queue/undo/url/select`
+or forgotten with a `url` body on `POST /api/crawl/queue/undo/url/discard`.
 All of these records are persisted, so the undos survive a restart. A saved
 record can also be discarded through `POST /api/crawl/queue/undo/discard` and
 `POST /api/crawl/queue/undo/url/discard`.
@@ -389,7 +390,8 @@ first, with at most 100 entries. These fields are omitted when there is nothing
 to restore, and they are persisted so they are still reported after a restart.
 Their `at` fields are RFC 3339 times. Use `POST /api/crawl/queue/undo/discard`
 or `POST /api/crawl/queue/undo/url/discard` to forget the newest record of either
-kind without changing the frontier.
+kind without changing the frontier. The single URL discard also accepts a `url`
+body to forget one selected record from the history.
 
 Pagination metadata is also reported in the response headers:
 `X-Palspider-Count`, `X-Palspider-Offset`, `X-Palspider-Limit`, and
@@ -617,11 +619,20 @@ curl -X POST http://localhost:3000/api/crawl/queue/undo/url/select \
 
 ### `POST /api/crawl/queue/undo/url/discard`
 
-Forget the newest single URL drop so it can no longer be undone. Older entries
-in the history are left alone. The endpoint takes no body and leaves the
-frontier untouched. The URL stays visited and skipped, so a later link to it
-does not queue it again. Use `POST /api/crawl/requeue` or `POST /api/crawl/clear`
-when it should be crawled again.
+Forget a single URL drop so it can no longer be undone. With no body the newest
+record is forgotten and older entries in the history are left alone. Send a
+`url` body to forget that selected record instead; the other drops remain
+available for undo. The URL is normalized the same way as the other frontier
+actions. Either form leaves the frontier untouched. The URL stays visited and
+skipped, so a later link to it does not queue it again. Use
+`POST /api/crawl/requeue` or `POST /api/crawl/clear` when it should be crawled
+again.
+
+Optional request body for a selected record:
+
+```json
+{"url":"https://example.net/old"}
+```
 
 Success (`200 OK`):
 
@@ -629,12 +640,23 @@ Success (`200 OK`):
 {"status":"ok","discarded":true}
 ```
 
+A selected discard also reports the normalized URL:
+
+```json
+{"status":"ok","url":"https://example.net/old","discarded":true}
+```
+
 With no drop to discard the response is `400` with
-`{"error":"no dropped URL to discard"}`. The saved record is removed from the
-database as well, so a restart does not bring it back.
+`{"error":"no dropped URL to discard"}`. An unknown selected URL returns `400`
+with `{"error":"dropped URL not found"}`, and an empty `url` or invalid JSON
+body is also a `400` error. The saved record is removed from the database as
+well, so a restart does not bring it back.
 
 ```sh
 curl -X POST http://localhost:3000/api/crawl/queue/undo/url/discard
+curl -X POST http://localhost:3000/api/crawl/queue/undo/url/discard \
+  -H 'Content-Type: application/json' \
+  -d '{"url":"https://example.net/old"}'
 ```
 
 ### `POST /api/crawl`

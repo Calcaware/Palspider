@@ -867,15 +867,47 @@ func handleAPICrawlQueueUndoURLByURL(e *engine.Engine) http.HandlerFunc {
 	}
 }
 
-// handleAPICrawlQueueUndoURLDiscard forgets the newest single drop so it can
-// no longer be restored. Older drops are left alone and the URL stays dropped.
+// handleAPICrawlQueueUndoURLDiscard forgets a single drop so it can no longer
+// be restored. An empty body forgets the newest drop. A body with a url
+// forgets that selected record instead, while leaving the rest of the history
+// and the frontier untouched. The dropped URL stays visited and skipped.
 func handleAPICrawlQueueUndoURLDiscard(e *engine.Engine) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !e.DiscardLastURLDrop() {
-			writeJSONError(w, http.StatusBadRequest, "no dropped URL to discard")
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, "invalid JSON")
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]interface{}{"status": "ok", "discarded": true})
+		if strings.TrimSpace(string(body)) == "" {
+			if !e.DiscardLastURLDrop() {
+				writeJSONError(w, http.StatusBadRequest, "no dropped URL to discard")
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]interface{}{"status": "ok", "discarded": true})
+			return
+		}
+
+		var payload struct {
+			URL string `json:"url"`
+		}
+		if err := json.Unmarshal(body, &payload); err != nil {
+			writeJSONError(w, http.StatusBadRequest, "invalid JSON")
+			return
+		}
+		rawURL := strings.TrimSpace(payload.URL)
+		if rawURL == "" {
+			writeJSONError(w, http.StatusBadRequest, "url required")
+			return
+		}
+		rawURL, found := e.DiscardURLDropByURL(rawURL)
+		if !found {
+			writeJSONError(w, http.StatusBadRequest, "dropped URL not found")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"status": "ok", "url": rawURL, "discarded": true,
+		})
 	}
 }
 

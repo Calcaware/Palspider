@@ -358,7 +358,16 @@
           undo.textContent = 'Undo';
           undo.title = 'Restore this dropped URL';
           undo.dataset.undoUrl = drop.url;
-          li.append(label, undo);
+          const forget = document.createElement('button');
+          forget.className = 'btn btn-sm btn-outline-secondary flex-shrink-0';
+          forget.type = 'button';
+          forget.textContent = 'Forget';
+          forget.title = 'Forget this dropped URL without restoring it';
+          forget.dataset.discardUrl = drop.url;
+          const actions = document.createElement('div');
+          actions.className = 'btn-group btn-group-sm flex-shrink-0';
+          actions.append(undo, forget);
+          li.append(label, actions);
           frontierUrlDropList.appendChild(li);
         });
 
@@ -468,6 +477,14 @@
     });
 
     frontierUrlDropList.addEventListener('click', (e) => {
+      const forget = e.target.closest('[data-discard-url]');
+      if (forget) {
+        if (!window.confirm('Forget this dropped URL? It stays skipped.')) {
+          return;
+        }
+        runFrontierAction('undo/url/discard', forget.dataset.discardUrl);
+        return;
+      }
       const btn = e.target.closest('[data-undo-url]');
       if (!btn) return;
       runFrontierAction('undo/url/select', btn.dataset.undoUrl);
