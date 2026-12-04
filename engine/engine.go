@@ -1322,6 +1322,22 @@ func (e *Engine) DiscardURLDropByURL(rawURL string) (string, bool) {
 	return normalized, true
 }
 
+// DiscardAllURLDrops forgets every record in the recent single URL drop
+// history without touching the frontier. The dropped URLs stay visited and
+// skipped, so only the chance to undo them is lost. It returns how many drops
+// were discarded.
+func (e *Engine) DiscardAllURLDrops() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.lastURLDrop == nil || len(e.lastURLDrop.items) == 0 {
+		return 0
+	}
+	discarded := len(e.lastURLDrop.items)
+	e.lastURLDrop = nil
+	e.saveLastURLDropLocked()
+	return discarded
+}
+
 // LastURLDropInfo describes the newest single drop that UndoDropURL would
 // restore, or nil when there is nothing to undo.
 func (e *Engine) LastURLDropInfo() *DroppedURL {

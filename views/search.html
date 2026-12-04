@@ -116,7 +116,10 @@
           </div>
           <p id="frontierError" class="text-danger small mb-2 d-none"></p>
           <div id="frontierUrlDrops" class="mb-3 d-none">
-            <p class="small text-secondary mb-1">Recent single URL drops</p>
+            <div class="d-flex align-items-center gap-2 mb-1">
+              <p class="small text-secondary mb-0 flex-grow-1">Recent single URL drops</p>
+              <button class="btn btn-sm btn-outline-secondary flex-shrink-0 d-none" id="frontierForgetAllUrls" type="button" title="Forget every dropped URL without restoring any">Forget all</button>
+            </div>
             <ul id="frontierUrlDropList" class="list-group list-group-flush small"></ul>
           </div>
           <div id="frontierHosts" class="mb-3"></div>
@@ -310,6 +313,7 @@
     const frontierForgetUrl = document.getElementById('frontierForgetUrl');
     const frontierUrlDrops = document.getElementById('frontierUrlDrops');
     const frontierUrlDropList = document.getElementById('frontierUrlDropList');
+    const frontierForgetAllUrls = document.getElementById('frontierForgetAllUrls');
 
     function showFrontierError(message) {
       frontierError.textContent = message;
@@ -345,6 +349,7 @@
 
         const urlDrops = data.urlDrops || [];
         frontierUrlDrops.classList.toggle('d-none', urlDrops.length === 0);
+        frontierForgetAllUrls.classList.toggle('d-none', urlDrops.length < 2);
         frontierUrlDropList.textContent = '';
         urlDrops.forEach(drop => {
           const li = document.createElement('li');
@@ -593,6 +598,27 @@
         showFrontierError('Connection failed');
       } finally {
         frontierForgetUrl.disabled = false;
+      }
+    });
+
+    frontierForgetAllUrls.addEventListener('click', async () => {
+      if (!window.confirm('Forget every dropped URL? They stay skipped.')) {
+        return;
+      }
+      frontierError.classList.add('d-none');
+      frontierForgetAllUrls.disabled = true;
+      try {
+        const res = await fetch('/api/crawl/queue/undo/url/discard/all', {method: 'POST'});
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          showFrontierError(err.error || 'The dropped URLs could not be discarded.');
+          return;
+        }
+        loadFrontier();
+      } catch (e) {
+        showFrontierError('Connection failed');
+      } finally {
+        frontierForgetAllUrls.disabled = false;
       }
     });
 

@@ -1129,6 +1129,61 @@ func TestAPICrawlQueueURLUndoDiscardByURL(t *testing.T) {
 	}
 }
 
+func TestAPICrawlQueueURLUndoDiscardAll(t *testing.T) {
+	ts, e, done := newTestServerE(t)
+	defer done()
+
+	e.Pause()
+	first := "https://example.com/a"
+	second := "https://example.com/b"
+	queued := "https://other.example.org/c"
+	for _, rawURL := range []string{first, second, queued} {
+		e.Seed(rawURL)
+	}
+	for _, rawURL := range []string{first, second} {
+		resp := postJSON(t, ts.URL+"/api/crawl/queue/drop", `{"url":"`+rawURL+`"}`)
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			t.Fatalf("drop %s status = %d, want 200", rawURL, resp.StatusCode)
+		}
+		resp.Body.Close()
+	}
+
+	var discarded struct {
+		Status    string `json:"status"`
+		Discarded int    `json:"discarded"`
+	}
+	resp := postJSON(t, ts.URL+"/api/crawl/queue/undo/url/discard/all", "")
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		t.Fatalf("bulk discard status = %d, want 200", resp.StatusCode)
+	}
+	decodeJSON(t, resp, &discarded)
+	if discarded.Status != "ok" || discarded.Discarded != 2 {
+		t.Errorf("bulk discard response = %+v, want ok and 2 discarded", discarded)
+	}
+
+	var snap engine.QueueSnapshot
+	resp = getResp(t, ts.URL+"/api/crawl/queue")
+	decodeJSON(t, resp, &snap)
+	if snap.Total != 1 || len(snap.Items) != 1 || snap.Items[0].URL != queued ||
+		len(snap.URLDrops) != 0 || snap.LastURLDrop != nil {
+		t.Fatalf("frontier after a bulk discard = %+v, want only %q and no drops", snap, queued)
+	}
+
+	for _, path := range []string{
+		"/api/crawl/queue/undo/url/discard/all",
+		"/api/crawl/queue/undo/url/discard",
+		"/api/crawl/queue/undo/url",
+	} {
+		resp = postJSON(t, ts.URL+path, "")
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("second POST %s = %d, want 400", path, resp.StatusCode)
+		}
+	}
+}
+
 func TestAPICrawlAppliesExclusions(t *testing.T) {
 	t.Setenv("PALSPIDER_EXCLUDE_PATHS", "/search,/login")
 	ts, done := newTestServer(t)

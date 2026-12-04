@@ -669,6 +669,90 @@ func TestDiscardURLDropByURLKeepsOtherDrops(t *testing.T) {
 	}
 }
 
+func TestDiscardAllURLDropsClearsHistory(t *testing.T) {
+	e := New(1, 10, 0, nil)
+	first := "https://example.com/a"
+	second := "https://example.com/b"
+	third := "https://example.com/c"
+	queued := "https://other.example.org/keep"
+	for _, rawURL := range []string{first, second, third, queued} {
+		e.Seed(rawURL)
+	}
+	for _, rawURL := range []string{first, second, third} {
+		if !e.DropURL(rawURL) {
+			t.Fatalf("DropURL returned false for %q", rawURL)
+		}
+	}
+
+	if discarded := e.DiscardAllURLDrops(); discarded != 3 {
+		t.Fatalf("DiscardAllURLDrops = %d, want 3", discarded)
+	}
+	if info := e.LastURLDropInfo(); info != nil {
+		t.Errorf("last URL drop = %+v, want the history cleared", info)
+	}
+	if drops := e.URLDropsInfo(); len(drops) != 0 {
+		t.Errorf("URL drops = %+v, want the history cleared", drops)
+	}
+	if status := e.CrawlStatus(); status.LastURLDrop != nil || len(status.URLDrops) != 0 {
+		t.Errorf("crawl status drops = %+v / %+v, want none", status.LastURLDrop, status.URLDrops)
+	}
+	if discarded := e.DiscardAllURLDrops(); discarded != 0 {
+		t.Errorf("second DiscardAllURLDrops = %d, want 0", discarded)
+	}
+
+	snap := e.QueueSnapshot("", 0, 0)
+	if snap.Total != 1 || len(snap.Items) != 1 || snap.Items[0].URL != queued ||
+		snap.LastURLDrop != nil || len(snap.URLDrops) != 0 {
+		t.Errorf("frontier after a bulk discard = %+v, want only %q and no drops", snap, queued)
+	}
+	e.mu.Lock()
+	_, visited := e.visited[second]
+	_, pending := e.pending[second]
+	e.mu.Unlock()
+	if !visited || pending {
+		t.Errorf("discarded URL visited %v pending %v, want visited and not pending", visited, pending)
+	}
+}
+
+func TestDiscardAllURLDropsSurvivesRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "engine.db")
+	st, err := store.Open(path)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+
+	first := "https://example.com/a"
+	second := "https://example.com/b"
+	e := New(1, 10, 0, st)
+	e.Seed(first)
+	e.Seed(second)
+	if !e.DropURL(first) || !e.DropURL(second) {
+		t.Fatal("DropURL returned false for a queued URL")
+	}
+	if discarded := e.DiscardAllURLDrops(); discarded != 2 {
+		t.Fatalf("DiscardAllURLDrops = %d, want 2", discarded)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatalf("close store: %v", err)
+	}
+
+	st, err = store.Open(path)
+	if err != nil {
+		t.Fatalf("reopen store: %v", err)
+	}
+	defer st.Close()
+	again := New(1, 10, 0, st)
+	if err := again.Restore(); err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	if drops := again.URLDropsInfo(); len(drops) != 0 {
+		t.Errorf("URL drops after restart = %+v, want none", drops)
+	}
+	if gotURL, restored := again.UndoDropURL(); gotURL != "" || restored {
+		t.Errorf("UndoDropURL after restart = %q %v, want nothing", gotURL, restored)
+	}
+}
+
 func TestDiscardURLDropByURLSurvivesRestart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "engine.db")
 	st, err := store.Open(path)

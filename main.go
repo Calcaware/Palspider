@@ -150,6 +150,7 @@ func newMux(e *engine.Engine, tmpl *template.Template) http.Handler {
 	mux.HandleFunc("POST /api/crawl/queue/undo/url", handleAPICrawlQueueUndoURL(e))
 	mux.HandleFunc("POST /api/crawl/queue/undo/url/select", handleAPICrawlQueueUndoURLByURL(e))
 	mux.HandleFunc("POST /api/crawl/queue/undo/url/discard", handleAPICrawlQueueUndoURLDiscard(e))
+	mux.HandleFunc("POST /api/crawl/queue/undo/url/discard/all", handleAPICrawlQueueUndoURLDiscardAll(e))
 	mux.HandleFunc("POST /api/crawl", handleAPICrawl(e))
 	mux.HandleFunc("POST /api/crawl/pause", handleAPICrawlPause(e))
 	mux.HandleFunc("POST /api/crawl/resume", handleAPICrawlResume(e))
@@ -907,6 +908,23 @@ func handleAPICrawlQueueUndoURLDiscard(e *engine.Engine) http.HandlerFunc {
 		}
 		writeJSON(w, http.StatusOK, map[string]interface{}{
 			"status": "ok", "url": rawURL, "discarded": true,
+		})
+	}
+}
+
+// handleAPICrawlQueueUndoURLDiscardAll forgets every record in the recent
+// single URL drop history without changing the frontier. The dropped URLs stay
+// visited and skipped; only the chance to undo them is lost. It reports how
+// many records were discarded.
+func handleAPICrawlQueueUndoURLDiscardAll(e *engine.Engine) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		discarded := e.DiscardAllURLDrops()
+		if discarded == 0 {
+			writeJSONError(w, http.StatusBadRequest, "no dropped URLs to discard")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"status": "ok", "discarded": discarded,
 		})
 	}
 }

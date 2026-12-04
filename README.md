@@ -55,8 +55,9 @@ deduplicated by URL, and peer lists gossip automatically.
   windows it held, or forgotten with another click when the drop should stay
   in place. The last single URL drop has its own undo and forget buttons, so
   it is not consumed by a bulk action. Recent single drops are listed in the
-  dialog, and any one of them can be restored or forgotten by URL. Both undo
-  records are persisted and survive a restart.
+  dialog, and any one of them can be restored or forgotten by URL, or the whole
+  list can be forgotten in one step when none of them are worth restoring.
+  Both undo records are persisted and survive a restart.
 - **P2P mesh** - add peer nodes from the Settings modal; queries fan out
   concurrently with a hard 2 s time budget, results merge deduplicated by URL,
   peer lists gossip on contact, and peers track last-seen status.
@@ -285,6 +286,7 @@ Full reference with request/response examples: [docs/API.md](docs/API.md).
 | `POST /api/crawl/queue/undo/url` | Restore the URL removed by the last single drop, keeping its depth and retry window. |
 | `POST /api/crawl/queue/undo/url/select` | `{"url":"..."}` - restore a chosen URL from the recent single drop history. |
 | `POST /api/crawl/queue/undo/url/discard` | Forget a single URL drop without changing the frontier. An empty body forgets the newest record; a `url` body forgets that selected record. |
+| `POST /api/crawl/queue/undo/url/discard/all` | Forget every record in the recent single drop history without changing the frontier. |
 | `POST /api/crawl` | `{"url":"https://..."}` - seed a URL, returns `202` with the normalized URL. |
 | `POST /api/crawl/pause` | Stop the workers from picking up new URLs. |
 | `POST /api/crawl/resume` | Let the workers pick up URLs again. |
@@ -332,7 +334,8 @@ The test suite covers URL normalization, crawl exclusions (global and per host),
 robots rule precedence and crawl-delay parsing, per-host and per-page crawl
 budgets, retry requeueing and backoff jitter, queue clearing, dropping and
 prioritizing a single frontier URL or every URL for one host, undoing or
-discarding a bulk drop or a single URL drop, selecting a drop by URL, and
+discarding a bulk drop or a single URL drop, discarding the whole single drop
+history at once, selecting a drop by URL, and
 restoring both records across a restart, text and link extraction, tokenizing,
 rate limiting, the private-address guard, trie concurrency, index bookkeeping,
 prefix lookups, ranking and suggestions,

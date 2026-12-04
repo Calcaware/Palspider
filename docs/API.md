@@ -333,6 +333,8 @@ holds the URL and RFC 3339 time of the most recent single drop that can still
 be undone. `urlDrops` lists up to 100 recent single drops, newest first, so a
 particular URL can be restored with `POST /api/crawl/queue/undo/url/select`
 or forgotten with a `url` body on `POST /api/crawl/queue/undo/url/discard`.
+The whole history can be forgotten at once with
+`POST /api/crawl/queue/undo/url/discard/all`.
 All of these records are persisted, so the undos survive a restart. A saved
 record can also be discarded through `POST /api/crawl/queue/undo/discard` and
 `POST /api/crawl/queue/undo/url/discard`.
@@ -391,7 +393,8 @@ to restore, and they are persisted so they are still reported after a restart.
 Their `at` fields are RFC 3339 times. Use `POST /api/crawl/queue/undo/discard`
 or `POST /api/crawl/queue/undo/url/discard` to forget the newest record of either
 kind without changing the frontier. The single URL discard also accepts a `url`
-body to forget one selected record from the history.
+body to forget one selected record from the history, and
+`POST /api/crawl/queue/undo/url/discard/all` forgets the whole history at once.
 
 Pagination metadata is also reported in the response headers:
 `X-Palspider-Count`, `X-Palspider-Offset`, `X-Palspider-Limit`, and
@@ -657,6 +660,31 @@ curl -X POST http://localhost:3000/api/crawl/queue/undo/url/discard
 curl -X POST http://localhost:3000/api/crawl/queue/undo/url/discard \
   -H 'Content-Type: application/json' \
   -d '{"url":"https://example.net/old"}'
+```
+
+### `POST /api/crawl/queue/undo/url/discard/all`
+
+Forget every record in the recent single URL drop history without changing the
+frontier. This is the bulk form of `POST /api/crawl/queue/undo/url/discard` for
+the case where none of the remembered drops are worth restoring. The endpoint
+takes no body. The dropped URLs stay visited and skipped, so a later link to
+one of them does not queue it again. Use `POST /api/crawl/requeue` or
+`POST /api/crawl/clear` when those URLs should be crawled again.
+
+Success (`200 OK`):
+
+```json
+{"status":"ok","discarded":12}
+```
+
+`discarded` is the number of history records that were removed. With no drops
+to discard the response is `400` with
+`{"error":"no dropped URLs to discard"}`. The saved history is removed from the
+database as well, so a restart does not bring it back. The URLs in the frontier
+and the separate bulk drop record are left untouched.
+
+```sh
+curl -X POST http://localhost:3000/api/crawl/queue/undo/url/discard/all
 ```
 
 ### `POST /api/crawl`
