@@ -118,7 +118,10 @@
           <div id="frontierUrlDrops" class="mb-3 d-none">
             <div class="d-flex align-items-center gap-2 mb-1">
               <p class="small text-secondary mb-0 flex-grow-1">Recent single URL drops</p>
-              <button class="btn btn-sm btn-outline-secondary flex-shrink-0 d-none" id="frontierForgetAllUrls" type="button" title="Forget every dropped URL without restoring any">Forget all</button>
+              <div class="btn-group btn-group-sm flex-shrink-0">
+                <button class="btn btn-outline-warning d-none" id="frontierUndoAllUrls" type="button" title="Restore every dropped URL in this list">Undo all</button>
+                <button class="btn btn-outline-secondary d-none" id="frontierForgetAllUrls" type="button" title="Forget every dropped URL without restoring any">Forget all</button>
+              </div>
             </div>
             <ul id="frontierUrlDropList" class="list-group list-group-flush small"></ul>
           </div>
@@ -314,6 +317,7 @@
     const frontierUrlDrops = document.getElementById('frontierUrlDrops');
     const frontierUrlDropList = document.getElementById('frontierUrlDropList');
     const frontierForgetAllUrls = document.getElementById('frontierForgetAllUrls');
+    const frontierUndoAllUrls = document.getElementById('frontierUndoAllUrls');
 
     function showFrontierError(message) {
       frontierError.textContent = message;
@@ -350,6 +354,8 @@
         const urlDrops = data.urlDrops || [];
         frontierUrlDrops.classList.toggle('d-none', urlDrops.length === 0);
         frontierForgetAllUrls.classList.toggle('d-none', urlDrops.length < 2);
+        frontierUndoAllUrls.classList.toggle('d-none', urlDrops.length < 2);
+        frontierUndoAllUrls.textContent = urlDrops.length < 2 ? 'Undo all' : 'Undo all (' + urlDrops.length + ')';
         frontierUrlDropList.textContent = '';
         urlDrops.forEach(drop => {
           const li = document.createElement('li');
@@ -619,6 +625,24 @@
         showFrontierError('Connection failed');
       } finally {
         frontierForgetAllUrls.disabled = false;
+      }
+    });
+
+    frontierUndoAllUrls.addEventListener('click', async () => {
+      frontierError.classList.add('d-none');
+      frontierUndoAllUrls.disabled = true;
+      try {
+        const res = await fetch('/api/crawl/queue/undo/url/all', {method: 'POST'});
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          showFrontierError(err.error || 'The dropped URLs could not be restored.');
+          return;
+        }
+        loadFrontier();
+      } catch (e) {
+        showFrontierError('Connection failed');
+      } finally {
+        frontierUndoAllUrls.disabled = false;
       }
     });
 

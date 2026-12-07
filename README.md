@@ -287,6 +287,7 @@ Full reference with request/response examples: [docs/API.md](docs/API.md).
 | `POST /api/crawl/queue/undo/url/select` | `{"url":"..."}` - restore a chosen URL from the recent single drop history. |
 | `POST /api/crawl/queue/undo/url/discard` | Forget a single URL drop without changing the frontier. An empty body forgets the newest record; a `url` body forgets that selected record. |
 | `POST /api/crawl/queue/undo/url/discard/all` | Forget every record in the recent single drop history without changing the frontier. |
+| `POST /api/crawl/queue/undo/url/all` | Restore every URL in the recent single drop history. |
 | `POST /api/crawl` | `{"url":"https://..."}` - seed a URL, returns `202` with the normalized URL. |
 | `POST /api/crawl/pause` | Stop the workers from picking up new URLs. |
 | `POST /api/crawl/resume` | Let the workers pick up URLs again. |
@@ -333,7 +334,7 @@ go test -race ./... # same, with the race detector (needs CGO / gcc)
 The test suite covers URL normalization, crawl exclusions (global and per host),
 robots rule precedence and crawl-delay parsing, per-host and per-page crawl
 budgets, retry requeueing and backoff jitter, queue clearing, dropping and
-prioritizing a single frontier URL or every URL for one host, undoing or
+prioritizing a single frontier URL or every URL for one host, undoing or restoring all
 discarding a bulk drop or a single URL drop, discarding the whole single drop
 history at once, selecting a drop by URL, and
 restoring both records across a restart, text and link extraction, tokenizing,

@@ -1184,6 +1184,55 @@ func TestAPICrawlQueueURLUndoDiscardAll(t *testing.T) {
 	}
 }
 
+func TestAPICrawlQueueURLUndoAll(t *testing.T) {
+	ts, e, done := newTestServerE(t)
+	defer done()
+
+	e.Pause()
+	first := "https://example.com/a"
+	second := "https://example.com/b"
+	queued := "https://other.example.org/c"
+	for _, rawURL := range []string{first, second, queued} {
+		e.Seed(rawURL)
+	}
+	for _, rawURL := range []string{first, second} {
+		resp := postJSON(t, ts.URL+"/api/crawl/queue/drop", `{"url":"`+rawURL+`"}`)
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			t.Fatalf("drop %s status = %d, want 200", rawURL, resp.StatusCode)
+		}
+		resp.Body.Close()
+	}
+
+	var restored struct {
+		Status   string `json:"status"`
+		Restored int    `json:"restored"`
+		Total    int    `json:"total"`
+	}
+	resp := postJSON(t, ts.URL+"/api/crawl/queue/undo/url/all", "")
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		t.Fatalf("bulk undo status = %d, want 200", resp.StatusCode)
+	}
+	decodeJSON(t, resp, &restored)
+	if restored.Status != "ok" || restored.Restored != 2 || restored.Total != 2 {
+		t.Errorf("bulk undo response = %+v, want ok, restored 2, total 2", restored)
+	}
+
+	var snap engine.QueueSnapshot
+	resp = getResp(t, ts.URL+"/api/crawl/queue")
+	decodeJSON(t, resp, &snap)
+	if snap.Total != 3 || len(snap.URLDrops) != 0 || snap.LastURLDrop != nil {
+		t.Fatalf("frontier after a bulk undo = %+v, want 3 entries and no drops", snap)
+	}
+
+	resp = postJSON(t, ts.URL+"/api/crawl/queue/undo/url/all", "")
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("second bulk undo = %d, want 400", resp.StatusCode)
+	}
+}
+
 func TestAPICrawlAppliesExclusions(t *testing.T) {
 	t.Setenv("PALSPIDER_EXCLUDE_PATHS", "/search,/login")
 	ts, done := newTestServer(t)

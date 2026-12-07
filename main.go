@@ -151,6 +151,7 @@ func newMux(e *engine.Engine, tmpl *template.Template) http.Handler {
 	mux.HandleFunc("POST /api/crawl/queue/undo/url/select", handleAPICrawlQueueUndoURLByURL(e))
 	mux.HandleFunc("POST /api/crawl/queue/undo/url/discard", handleAPICrawlQueueUndoURLDiscard(e))
 	mux.HandleFunc("POST /api/crawl/queue/undo/url/discard/all", handleAPICrawlQueueUndoURLDiscardAll(e))
+	mux.HandleFunc("POST /api/crawl/queue/undo/url/all", handleAPICrawlQueueUndoURLAll(e))
 	mux.HandleFunc("POST /api/crawl", handleAPICrawl(e))
 	mux.HandleFunc("POST /api/crawl/pause", handleAPICrawlPause(e))
 	mux.HandleFunc("POST /api/crawl/resume", handleAPICrawlResume(e))
@@ -925,6 +926,23 @@ func handleAPICrawlQueueUndoURLDiscardAll(e *engine.Engine) http.HandlerFunc {
 		}
 		writeJSON(w, http.StatusOK, map[string]interface{}{
 			"status": "ok", "discarded": discarded,
+		})
+	}
+}
+
+// handleAPICrawlQueueUndoURLAll restores every URL in the recent single URL
+// drop history. Records that are already back in the frontier are removed from
+// the history without being counted as restored. It reports how many URLs were
+// restored and how many records were in the history.
+func handleAPICrawlQueueUndoURLAll(e *engine.Engine) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		restored, total := e.UndoAllURLDrops()
+		if total == 0 {
+			writeJSONError(w, http.StatusBadRequest, "no dropped URLs to restore")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"status": "ok", "restored": restored, "total": total,
 		})
 	}
 }

@@ -1338,6 +1338,74 @@ func (e *Engine) DiscardAllURLDrops() int {
 	return discarded
 }
 
+// UndoAllURLDrops restores every URL in the recent single drop history. URLs
+// that were already back in the frontier are removed from the history and do
+// not count as restored. If the queue is full, the affected entries are kept
+// in the history so the operator can retry. It returns how many URLs were
+// restored and how many records were in the history.
+func (e *Engine) UndoAllURLDrops() (int, int) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	batch := e.lastURLDrop
+	if batch == nil || len(batch.items) == 0 {
+		return 0, 0
+	}
+
+	remaining := make([]droppedURL, 0, len(batch.items))
+	restored := 0
+	total := len(batch.items)
+	now := time.Now()
+	for _, entry := range batch.items {
+		if _, pending := e.pending[entry.url]; pending {
+			continue
+		}
+
+		if e.Store != nil {
+			if err := e.Store.DeleteVisited(entry.url); err != nil {
+				log.Printf("undo URL drop: %v", err)
+			}
+		}
+		e.pending[entry.url] = entry.depth
+		delete(e.visited, entry.url)
+		if entry.retryCount > 0 {
+			e.retryCounts[entry.url] = entry.retryCount
+		}
+		if !entry.retryAt.IsZero() && entry.retryAt.After(now) {
+			e.retryAt[entry.url] = entry.retryAt
+			if host := hostOf(entry.url); host != "" {
+				e.hostRetries[host]++
+			}
+		}
+
+		if !e.enqueue(crawlItem{url: entry.url, depth: entry.depth}, 0) {
+			delete(e.pending, entry.url)
+			delete(e.retryCounts, entry.url)
+			if _, retrying := e.retryAt[entry.url]; retrying {
+				delete(e.retryAt, entry.url)
+				e.releaseHostRetryLocked(entry.url)
+			}
+			e.visited[entry.url] = struct{}{}
+			if e.Store != nil {
+				if err := e.Store.MarkVisited(entry.url); err != nil {
+					log.Printf("undo URL drop rollback: %v", err)
+				}
+			}
+			remaining = append(remaining, entry)
+			continue
+		}
+		restored++
+	}
+
+	if len(remaining) == 0 {
+		e.lastURLDrop = nil
+	} else {
+		e.lastURLDrop = &droppedBatch{at: batch.at, items: remaining}
+	}
+	e.saveLastURLDropLocked()
+	return restored, total
+}
+
 // LastURLDropInfo describes the newest single drop that UndoDropURL would
 // restore, or nil when there is nothing to undo.
 func (e *Engine) LastURLDropInfo() *DroppedURL {

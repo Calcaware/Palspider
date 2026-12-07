@@ -687,6 +687,31 @@ and the separate bulk drop record are left untouched.
 curl -X POST http://localhost:3000/api/crawl/queue/undo/url/discard/all
 ```
 
+### `POST /api/crawl/queue/undo/url/all`
+
+Restore every URL in the recent single URL drop history. This is the bulk form
+of `POST /api/crawl/queue/undo/url/select` for the case where the whole history
+should come back. The endpoint takes no body.
+
+Success (`200 OK`):
+
+```json
+{"status":"ok","restored":3,"total":4}
+```
+
+`restored` is the number of URLs put back on the frontier. `total` is the
+number of records that were in the history. Records that were already pending
+again are removed from the history and are not counted as restored. If the
+queue is full, the entries that could not be requeued stay in the history so
+the action can be retried.
+
+With no drops to restore the response is `400` with
+`{"error":"no dropped URLs to restore"}`.
+
+```sh
+curl -X POST http://localhost:3000/api/crawl/queue/undo/url/all
+```
+
 ### `POST /api/crawl`
 
 Seed a URL into the crawl frontier. Queues asynchronously; the crawler
