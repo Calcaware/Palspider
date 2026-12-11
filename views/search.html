@@ -116,11 +116,12 @@
           </div>
           <p id="frontierError" class="text-danger small mb-2 d-none"></p>
           <div id="frontierUrlDrops" class="mb-3 d-none">
-            <div class="d-flex align-items-center gap-2 mb-1">
-              <p class="small text-secondary mb-0 flex-grow-1">Recent single URL drops</p>
+            <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+              <p class="small text-secondary mb-0 flex-grow-1">Recent single URL drops<span id="frontierUrlDropCount"></span></p>
+              <input type="search" id="frontierUrlDropFilter" class="form-control form-control-sm flex-shrink-0" placeholder="Filter by host" aria-label="Filter recent URL drops by host" autocomplete="off" style="max-width: 170px;">
               <div class="btn-group btn-group-sm flex-shrink-0">
-                <button class="btn btn-outline-warning d-none" id="frontierUndoAllUrls" type="button" title="Restore every dropped URL in this list">Undo all</button>
-                <button class="btn btn-outline-secondary d-none" id="frontierForgetAllUrls" type="button" title="Forget every dropped URL without restoring any">Forget all</button>
+                <button class="btn btn-outline-warning d-none" id="frontierUndoAllUrls" type="button" title="Restore every remembered dropped URL, not only the filtered ones">Undo all</button>
+                <button class="btn btn-outline-secondary d-none" id="frontierForgetAllUrls" type="button" title="Forget every remembered dropped URL, not only the filtered ones">Forget all</button>
               </div>
             </div>
             <ul id="frontierUrlDropList" class="list-group list-group-flush small"></ul>
@@ -316,6 +317,8 @@
     const frontierForgetUrl = document.getElementById('frontierForgetUrl');
     const frontierUrlDrops = document.getElementById('frontierUrlDrops');
     const frontierUrlDropList = document.getElementById('frontierUrlDropList');
+    const frontierUrlDropCount = document.getElementById('frontierUrlDropCount');
+    const frontierUrlDropFilter = document.getElementById('frontierUrlDropFilter');
     const frontierForgetAllUrls = document.getElementById('frontierForgetAllUrls');
     const frontierUndoAllUrls = document.getElementById('frontierUndoAllUrls');
 
@@ -326,8 +329,13 @@
 
     async function loadFrontier() {
       frontierError.classList.add('d-none');
+      const dropFilter = frontierUrlDropFilter.value.trim();
       try {
-        const res = await fetch('/api/crawl/queue?limit=25');
+        let queueURL = '/api/crawl/queue?limit=25';
+        if (dropFilter) {
+          queueURL += '&urlDropHost=' + encodeURIComponent(dropFilter);
+        }
+        const res = await fetch(queueURL);
         const data = await res.json();
         frontierSummary.textContent =
           data.queued + ' queued, ' + data.retrying + ' retrying, ' + data.total + ' total';
@@ -352,10 +360,15 @@
         }
 
         const urlDrops = data.urlDrops || [];
-        frontierUrlDrops.classList.toggle('d-none', urlDrops.length === 0);
-        frontierForgetAllUrls.classList.toggle('d-none', urlDrops.length < 2);
-        frontierUndoAllUrls.classList.toggle('d-none', urlDrops.length < 2);
-        frontierUndoAllUrls.textContent = urlDrops.length < 2 ? 'Undo all' : 'Undo all (' + urlDrops.length + ')';
+        const totalUrlDrops = typeof data.urlDropsTotal === 'number' ? data.urlDropsTotal : urlDrops.length;
+        const showUrlDrops = urlDrops.length > 0 || (dropFilter !== '' && totalUrlDrops > 0);
+        frontierUrlDrops.classList.toggle('d-none', !showUrlDrops);
+        frontierUrlDropCount.textContent = dropFilter && totalUrlDrops > urlDrops.length
+          ? ' (showing ' + urlDrops.length + ' of ' + totalUrlDrops + ')'
+          : '';
+        frontierForgetAllUrls.classList.toggle('d-none', totalUrlDrops < 2);
+        frontierUndoAllUrls.classList.toggle('d-none', totalUrlDrops < 2);
+        frontierUndoAllUrls.textContent = totalUrlDrops < 2 ? 'Undo all' : 'Undo all (' + totalUrlDrops + ')';
         frontierUrlDropList.textContent = '';
         urlDrops.forEach(drop => {
           const li = document.createElement('li');
@@ -381,6 +394,12 @@
           li.append(label, actions);
           frontierUrlDropList.appendChild(li);
         });
+        if (urlDrops.length === 0 && showUrlDrops) {
+          const li = document.createElement('li');
+          li.className = 'list-group-item px-0 py-1 text-secondary';
+          li.textContent = 'No dropped URLs match ' + dropFilter + '.';
+          frontierUrlDropList.appendChild(li);
+        }
 
         frontierHosts.textContent = '';
         const hosts = Object.entries(data.hosts || {})
@@ -644,6 +663,12 @@
       } finally {
         frontierUndoAllUrls.disabled = false;
       }
+    });
+
+    let frontierDropFilterTimer;
+    frontierUrlDropFilter.addEventListener('input', () => {
+      clearTimeout(frontierDropFilterTimer);
+      frontierDropFilterTimer = setTimeout(loadFrontier, 250);
     });
 
     frontierModal.addEventListener('shown.bs.modal', loadFrontier);

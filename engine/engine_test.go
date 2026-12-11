@@ -97,6 +97,54 @@ func TestQueueSnapshotListsQueuedAndRetryingItems(t *testing.T) {
 	}
 }
 
+func TestQueueSnapshotFiltersRecentURLDropsByHost(t *testing.T) {
+	e := New(1, 10, 0, nil)
+	first := "https://example.com/a"
+	second := "https://www.example.com/b"
+	third := "https://other.example.org/c"
+	for _, rawURL := range []string{first, second, third} {
+		e.Seed(rawURL)
+		if !e.DropURL(rawURL) {
+			t.Fatalf("DropURL returned false for %q", rawURL)
+		}
+	}
+
+	snap := e.QueueSnapshotWithDropHost("", "example.com", 0, 0)
+	if snap.URLDropsTotal != 3 {
+		t.Errorf("URLDropsTotal = %d, want the full history of 3", snap.URLDropsTotal)
+	}
+	if len(snap.URLDrops) != 2 || snap.URLDrops[0].URL != second ||
+		snap.URLDrops[1].URL != first {
+		t.Fatalf("filtered drops = %+v, want %q then %q", snap.URLDrops, second, first)
+	}
+	if snap.LastURLDrop == nil || snap.LastURLDrop.URL != third {
+		t.Errorf("last URL drop = %+v, want the newest drop overall %q",
+			snap.LastURLDrop, third)
+	}
+
+	// Host filters are case-insensitive, tolerate surrounding space and dots,
+	// and match an exact subdomain.
+	snap = e.QueueSnapshotWithDropHost("", "  WWW.EXAMPLE.COM. ", 0, 0)
+	if snap.URLDropsTotal != 3 || len(snap.URLDrops) != 1 || snap.URLDrops[0].URL != second {
+		t.Errorf("subdomain filter = %+v, want only %q from 3 drops", snap.URLDrops, second)
+	}
+
+	// A host with no matching drop keeps the full total so a caller can tell
+	// an empty filter result from an empty history.
+	snap = e.QueueSnapshotWithDropHost("", "missing.example.net", 0, 0)
+	if snap.URLDropsTotal != 3 || len(snap.URLDrops) != 0 {
+		t.Errorf("unmatched filter = total %d drops %+v, want 3 and none",
+			snap.URLDropsTotal, snap.URLDrops)
+	}
+
+	// The unfiltered snapshot still returns the whole history.
+	snap = e.QueueSnapshot("", 0, 0)
+	if snap.URLDropsTotal != 3 || len(snap.URLDrops) != 3 {
+		t.Errorf("unfiltered snapshot = total %d drops %d, want 3 and 3",
+			snap.URLDropsTotal, len(snap.URLDrops))
+	}
+}
+
 func TestQueueSnapshotDropsEntriesWhenTheyAreDequeued(t *testing.T) {
 	e := New(1, 10, 0, nil)
 	e.Seed("https://example.com/page")

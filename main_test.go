@@ -119,6 +119,9 @@ func TestHomePage(t *testing.T) {
 	if !strings.Contains(body, "Crawl frontier") {
 		t.Error("GET / body missing the crawl frontier dialog")
 	}
+	if !strings.Contains(body, `id="frontierUrlDropFilter"`) {
+		t.Error("GET / body missing the recent URL drop filter")
+	}
 }
 
 func TestNotFound(t *testing.T) {
@@ -1181,6 +1184,70 @@ func TestAPICrawlQueueURLUndoDiscardAll(t *testing.T) {
 		if resp.StatusCode != http.StatusBadRequest {
 			t.Errorf("second POST %s = %d, want 400", path, resp.StatusCode)
 		}
+	}
+}
+
+func TestAPICrawlQueueFiltersURLDropHistory(t *testing.T) {
+	ts, e, done := newTestServerE(t)
+	defer done()
+
+	e.Pause()
+	first := "https://example.com/a"
+	second := "https://www.example.com/b"
+	third := "https://other.example.org/c"
+	for _, rawURL := range []string{first, second, third} {
+		e.Seed(rawURL)
+	}
+	for _, rawURL := range []string{first, second, third} {
+		resp := postJSON(t, ts.URL+"/api/crawl/queue/drop", `{"url":"`+rawURL+`"}`)
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			t.Fatalf("drop %s status = %d, want 200", rawURL, resp.StatusCode)
+		}
+		resp.Body.Close()
+	}
+
+	code, _, body := get(t, ts.URL+"/api/crawl/queue?urlDropHost=example.com")
+	if code != http.StatusOK {
+		t.Fatalf("GET /api/crawl/queue?urlDropHost=example.com = %d, want 200", code)
+	}
+	var snap engine.QueueSnapshot
+	if err := json.Unmarshal([]byte(body), &snap); err != nil {
+		t.Fatalf("queue snapshot: %v", err)
+	}
+	if snap.URLDropsTotal != 3 || len(snap.URLDrops) != 2 ||
+		snap.URLDrops[0].URL != second || snap.URLDrops[1].URL != first {
+		t.Fatalf("filtered drops = %+v (total %d), want %q then %q from 3",
+			snap.URLDrops, snap.URLDropsTotal, second, first)
+	}
+	if snap.LastURLDrop == nil || snap.LastURLDrop.URL != third {
+		t.Errorf("lastUrlDrop = %+v, want the newest drop overall %q", snap.LastURLDrop, third)
+	}
+
+	code, _, body = get(t, ts.URL+"/api/crawl/queue?urlDropHost=missing.example.net")
+	if code != http.StatusOK {
+		t.Fatalf("GET with an unmatched filter = %d, want 200", code)
+	}
+	snap = engine.QueueSnapshot{}
+	if err := json.Unmarshal([]byte(body), &snap); err != nil {
+		t.Fatalf("queue snapshot: %v", err)
+	}
+	if snap.URLDropsTotal != 3 || len(snap.URLDrops) != 0 {
+		t.Errorf("unmatched filter = total %d drops %+v, want 3 and none",
+			snap.URLDropsTotal, snap.URLDrops)
+	}
+
+	code, _, body = get(t, ts.URL+"/api/crawl/queue")
+	if code != http.StatusOK {
+		t.Fatalf("GET /api/crawl/queue = %d, want 200", code)
+	}
+	snap = engine.QueueSnapshot{}
+	if err := json.Unmarshal([]byte(body), &snap); err != nil {
+		t.Fatalf("queue snapshot: %v", err)
+	}
+	if snap.URLDropsTotal != 3 || len(snap.URLDrops) != 3 {
+		t.Errorf("unfiltered drops = %+v (total %d), want all 3",
+			snap.URLDrops, snap.URLDropsTotal)
 	}
 }
 

@@ -649,8 +649,9 @@ func handleCrawlStatus(e *engine.Engine) http.HandlerFunc {
 
 // handleAPICrawlQueue lists the URLs waiting in the frontier, including the
 // ones parked on a retry window. limit defaults to 100 and clamps to
-// [1, 1000], offset must be >= 0, and host optionally narrows the snapshot to
-// one host and its subdomains.
+// [1, 1000], offset must be >= 0, host optionally narrows the snapshot to one
+// host and its subdomains, and urlDropHost optionally narrows the recent single
+// URL drop history without changing the frontier filter.
 func handleAPICrawlQueue(e *engine.Engine) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		limit := 100
@@ -675,8 +676,9 @@ func handleAPICrawlQueue(e *engine.Engine) http.HandlerFunc {
 			offset = v
 		}
 		host := strings.TrimSpace(r.URL.Query().Get("host"))
+		urlDropHost := strings.TrimSpace(r.URL.Query().Get("urlDropHost"))
 
-		snapshot := e.QueueSnapshot(host, offset, limit)
+		snapshot := e.QueueSnapshotWithDropHost(host, urlDropHost, offset, limit)
 		w.Header().Set("X-Palspider-Count", strconv.Itoa(len(snapshot.Items)))
 		w.Header().Set("X-Palspider-Offset", strconv.Itoa(snapshot.Offset))
 		w.Header().Set("X-Palspider-Limit", strconv.Itoa(snapshot.Limit))

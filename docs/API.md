@@ -354,6 +354,7 @@ Query parameters:
 | `limit` | `100` | `1` to `1000` | Maximum items returned. Values above `1000` are clamped; non-numeric or less than `1` are `400` errors. |
 | `offset` | `0` | `>= 0` | Number of matching items to skip. Negative or non-numeric values are `400` errors. |
 | `host` | unset | any host name | Restricts the snapshot to a host and its subdomains, such as `example.com`. Unset means every host. |
+| `urlDropHost` | unset | any host name | Restricts the recent single URL drop history to a host and its subdomains. It does not change which frontier items are returned, and `lastUrlDrop` still names the newest drop overall. |
 
 ```json
 {
@@ -372,6 +373,7 @@ Query parameters:
     {"url": "https://example.net/docs", "at": "2026-10-28T08:16:00Z"},
     {"url": "https://example.net/old", "at": "2026-10-28T08:10:00Z"}
   ],
+  "urlDropsTotal": 2,
   "items": [
     {"url": "https://example.com/next", "host": "example.com", "depth": 1, "status": "queued"},
     {"url": "https://example.com/broken", "host": "example.com", "depth": 2, "status": "retrying", "retryAt": "2026-10-28T09:12:05Z", "inSeconds": 3480}
@@ -388,8 +390,11 @@ the retry and is omitted once the window has opened. Items that a worker is
 currently fetching are not listed. `lastDrop` describes the most recent
 non-empty bulk host drop that can still be undone, while `lastUrlDrop` holds the
 most recent single URL drop. `urlDrops` lists the recent single drops, newest
-first, with at most 100 entries. These fields are omitted when there is nothing
-to restore, and they are persisted so they are still reported after a restart.
+first, with at most 100 entries. `urlDropsTotal` is the size of the full history
+before any `urlDropHost` filter, so an empty filtered list can be told apart
+from an empty history. It is always present; the other drop fields are omitted
+when there is nothing to restore. All of these records are persisted, so they
+are still reported after a restart.
 Their `at` fields are RFC 3339 times. Use `POST /api/crawl/queue/undo/discard`
 or `POST /api/crawl/queue/undo/url/discard` to forget the newest record of either
 kind without changing the frontier. The single URL discard also accepts a `url`
@@ -402,6 +407,7 @@ Pagination metadata is also reported in the response headers:
 
 ```sh
 curl 'http://localhost:3000/api/crawl/queue?host=example.com&limit=20'
+curl 'http://localhost:3000/api/crawl/queue?urlDropHost=example.com'
 ```
 
 ### `POST /api/crawl/queue/drop`

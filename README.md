@@ -56,8 +56,10 @@ deduplicated by URL, and peer lists gossip automatically.
   in place. The last single URL drop has its own undo and forget buttons, so
   it is not consumed by a bulk action. Recent single drops are listed in the
   dialog, and any one of them can be restored or forgotten by URL, or the whole
-  list can be forgotten in one step when none of them are worth restoring.
-  Both undo records are persisted and survive a restart.
+  list can be forgotten in one step when none of them are worth restoring. A
+  host filter narrows that list to one site and its subdomains, so a single
+  site's dropped URLs are quick to find. Both undo records are persisted and
+  survive a restart.
 - **P2P mesh** - add peer nodes from the Settings modal; queries fan out
   concurrently with a hard 2 s time budget, results merge deduplicated by URL,
   peer lists gossip on contact, and peers track last-seen status.
@@ -276,7 +278,7 @@ Full reference with request/response examples: [docs/API.md](docs/API.md).
 | `GET /api/search?q=...&limit=10&offset=0&remote=0` | Search results. `limit` clamps to [1, 100], `offset` must be < 100, `remote=1` fans out to peers. Always returns an array. |
 | `GET /api/export?limit=100&offset=0&format=json` | Paginated export of indexed documents (`id`, `url`, `title`, `text`, `linkCount`). `limit` clamps to [1, 1000]; `format=ndjson` streams one document per line. |
 | `GET /api/crawl` | Alias of `GET /crawl-status`. |
-| `GET /api/crawl/queue?limit=100&offset=0&host=example.com` | Frontier snapshot: queued and retrying URLs with depth, host backlog, and retry timing. `limit` clamps to [1, 1000]; `host` matches subdomains too. |
+| `GET /api/crawl/queue?limit=100&offset=0&host=example.com&urlDropHost=example.com` | Frontier snapshot: queued and retrying URLs with depth, host backlog, and retry timing. `limit` clamps to [1, 1000]; `host` matches subdomains too. `urlDropHost` filters the recent single URL drop history by host and subdomain. |
 | `POST /api/crawl/queue/drop` | `{"url":"..."}` - remove one URL from the frontier and skip it. `POST /api/crawl/requeue` resets it. |
 | `POST /api/crawl/queue/prioritize` | `{"url":"..."}` - move a queued URL to the front of the crawl order. Retrying URLs are refused. |
 | `POST /api/crawl/queue/host/drop` | `{"host":"example.com"}` - drop every queued or retrying URL for one host and its subdomains. |
@@ -336,8 +338,8 @@ robots rule precedence and crawl-delay parsing, per-host and per-page crawl
 budgets, retry requeueing and backoff jitter, queue clearing, dropping and
 prioritizing a single frontier URL or every URL for one host, undoing or restoring all
 discarding a bulk drop or a single URL drop, discarding the whole single drop
-history at once, selecting a drop by URL, and
-restoring both records across a restart, text and link extraction, tokenizing,
+history at once, selecting a drop by URL, filtering the drop history by host,
+and restoring both records across a restart, text and link extraction, tokenizing,
 rate limiting, the private-address guard, trie concurrency, index bookkeeping,
 prefix lookups, ranking and suggestions,
 batch persistence, result merging, document export (JSON and streaming NDJSON),

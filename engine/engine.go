@@ -188,17 +188,18 @@ type QueueHost struct {
 // page, so callers can see the backlog without reading every item. LastDrop
 // and LastURLDrop describe the bulk and single drops that can still be undone.
 type QueueSnapshot struct {
-	QueueSize   int                  `json:"queueSize"`
-	Total       int                  `json:"total"`
-	Queued      int                  `json:"queued"`
-	Retrying    int                  `json:"retrying"`
-	Offset      int                  `json:"offset"`
-	Limit       int                  `json:"limit"`
-	Hosts       map[string]QueueHost `json:"hosts"`
-	LastDrop    *DroppedBatch        `json:"lastDrop,omitempty"`
-	LastURLDrop *DroppedURL          `json:"lastUrlDrop,omitempty"`
-	URLDrops    []DroppedURL         `json:"urlDrops,omitempty"`
-	Items       []QueueItem          `json:"items"`
+	QueueSize     int                  `json:"queueSize"`
+	Total         int                  `json:"total"`
+	Queued        int                  `json:"queued"`
+	Retrying      int                  `json:"retrying"`
+	Offset        int                  `json:"offset"`
+	Limit         int                  `json:"limit"`
+	Hosts         map[string]QueueHost `json:"hosts"`
+	LastDrop      *DroppedBatch        `json:"lastDrop,omitempty"`
+	LastURLDrop   *DroppedURL          `json:"lastUrlDrop,omitempty"`
+	URLDrops      []DroppedURL         `json:"urlDrops,omitempty"`
+	URLDropsTotal int                  `json:"urlDropsTotal"`
+	Items         []QueueItem          `json:"items"`
 }
 
 // DroppedBatch describes the URLs removed by the most recent non-empty bulk
@@ -1778,7 +1779,19 @@ func (e *Engine) CrawlStatus() CrawlStatus {
 // returns every matching item. Hosts and totals describe all matching items,
 // not just the returned page.
 func (e *Engine) QueueSnapshot(host string, offset, limit int) QueueSnapshot {
+	return e.QueueSnapshotWithDropHost(host, "", offset, limit)
+}
+
+// QueueSnapshotWithDropHost is QueueSnapshot with a filter on the recent single
+// URL drop history. urlDropHost restricts URLDrops to one host and its
+// subdomains; an empty value keeps every record. URLDropsTotal always reports
+// the size of the full history, even when the filter hides some records, so a
+// caller can tell a filtered list from an empty one. LastURLDrop still names
+// the newest drop overall, because the plain undo action always restores that
+// record.
+func (e *Engine) QueueSnapshotWithDropHost(host, urlDropHost string, offset, limit int) QueueSnapshot {
 	host = strings.Trim(strings.ToLower(strings.TrimSpace(host)), ".")
+	urlDropHost = strings.Trim(strings.ToLower(strings.TrimSpace(urlDropHost)), ".")
 	if offset < 0 {
 		offset = 0
 	}
@@ -1819,6 +1832,11 @@ func (e *Engine) QueueSnapshot(host string, offset, limit int) QueueSnapshot {
 	urlDrops := e.urlDropsInfoLocked()
 	e.mu.Unlock()
 
+	urlDropsTotal := len(urlDrops)
+	if urlDropHost != "" {
+		urlDrops = filterURLDropsByHost(urlDrops, urlDropHost)
+	}
+
 	sort.Slice(items, func(i, j int) bool {
 		if items[i].Host != items[j].Host {
 			return items[i].Host < items[j].Host
@@ -1834,18 +1852,34 @@ func (e *Engine) QueueSnapshot(host string, offset, limit int) QueueSnapshot {
 		items = items[:limit]
 	}
 	return QueueSnapshot{
-		QueueSize:   len(e.urlChan) + len(e.priorityChan),
-		Total:       total,
-		Queued:      queued,
-		Retrying:    retrying,
-		Offset:      offset,
-		Limit:       limit,
-		Hosts:       hosts,
-		LastDrop:    lastDrop,
-		LastURLDrop: lastURLDrop,
-		URLDrops:    urlDrops,
-		Items:       items,
+		QueueSize:     len(e.urlChan) + len(e.priorityChan),
+		Total:         total,
+		Queued:        queued,
+		Retrying:      retrying,
+		Offset:        offset,
+		Limit:         limit,
+		Hosts:         hosts,
+		LastDrop:      lastDrop,
+		LastURLDrop:   lastURLDrop,
+		URLDrops:      urlDrops,
+		URLDropsTotal: urlDropsTotal,
+		Items:         items,
 	}
+}
+
+// filterURLDropsByHost keeps the drops whose URL belongs to host or one of its
+// subdomains. The history order is preserved.
+func filterURLDropsByHost(drops []DroppedURL, host string) []DroppedURL {
+	if host == "" {
+		return drops
+	}
+	out := make([]DroppedURL, 0, len(drops))
+	for _, drop := range drops {
+		if hostMatchesURL(drop.URL, host) {
+			out = append(out, drop)
+		}
+	}
+	return out
 }
 
 func (e *Engine) monitorQueue(ctx context.Context) {
