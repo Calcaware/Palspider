@@ -126,6 +126,10 @@
             </div>
             <ul id="frontierUrlDropList" class="list-group list-group-flush small"></ul>
           </div>
+          <div class="d-flex align-items-center gap-2 mb-2">
+            <p class="small text-secondary mb-0 flex-grow-1">Queued URLs</p>
+            <input type="search" id="frontierHostFilter" class="form-control form-control-sm flex-shrink-0" placeholder="Filter by host" aria-label="Filter frontier by host" autocomplete="off" style="max-width: 170px;">
+          </div>
           <div id="frontierHosts" class="mb-3"></div>
           <ul id="frontierItems" class="list-group list-group-flush small"></ul>
           <p id="frontierEmpty" class="text-secondary small mb-0 d-none">The frontier is empty.</p>
@@ -319,6 +323,7 @@
     const frontierUrlDropList = document.getElementById('frontierUrlDropList');
     const frontierUrlDropCount = document.getElementById('frontierUrlDropCount');
     const frontierUrlDropFilter = document.getElementById('frontierUrlDropFilter');
+    const frontierHostFilter = document.getElementById('frontierHostFilter');
     const frontierForgetAllUrls = document.getElementById('frontierForgetAllUrls');
     const frontierUndoAllUrls = document.getElementById('frontierUndoAllUrls');
 
@@ -330,15 +335,20 @@
     async function loadFrontier() {
       frontierError.classList.add('d-none');
       const dropFilter = frontierUrlDropFilter.value.trim();
+      const hostFilter = frontierHostFilter.value.trim();
       try {
         let queueURL = '/api/crawl/queue?limit=25';
         if (dropFilter) {
           queueURL += '&urlDropHost=' + encodeURIComponent(dropFilter);
         }
+        if (hostFilter) {
+          queueURL += '&host=' + encodeURIComponent(hostFilter);
+        }
         const res = await fetch(queueURL);
         const data = await res.json();
         frontierSummary.textContent =
-          data.queued + ' queued, ' + data.retrying + ' retrying, ' + data.total + ' total';
+          data.queued + ' queued, ' + data.retrying + ' retrying, ' + data.total + ' total' +
+          (hostFilter ? ' for ' + hostFilter : '');
 
         const hasDrop = Boolean(data.lastDrop);
         frontierUndo.classList.toggle('d-none', !hasDrop);
@@ -476,8 +486,26 @@
           frontierItems.appendChild(li);
         });
         frontierEmpty.classList.toggle('d-none', (data.total || 0) > 0);
+        if ((data.total || 0) === 0) {
+          frontierEmpty.textContent = hostFilter
+            ? 'No queued URLs match ' + hostFilter + '.'
+            : 'The frontier is empty.';
+        }
       } catch (e) {
         frontierSummary.textContent = 'Could not load the crawl frontier.';
+        frontierHosts.textContent = '';
+        frontierItems.textContent = '';
+        frontierEmpty.textContent = 'The frontier is empty.';
+        frontierEmpty.classList.remove('d-none');
+        frontierUndo.classList.add('d-none');
+        frontierForget.classList.add('d-none');
+        frontierUndoUrl.classList.add('d-none');
+        frontierForgetUrl.classList.add('d-none');
+        frontierUrlDrops.classList.add('d-none');
+        frontierUrlDropList.textContent = '';
+        frontierUrlDropCount.textContent = '';
+        frontierForgetAllUrls.classList.add('d-none');
+        frontierUndoAllUrls.classList.add('d-none');
       }
     }
 
@@ -669,6 +697,12 @@
     frontierUrlDropFilter.addEventListener('input', () => {
       clearTimeout(frontierDropFilterTimer);
       frontierDropFilterTimer = setTimeout(loadFrontier, 250);
+    });
+
+    let frontierHostFilterTimer;
+    frontierHostFilter.addEventListener('input', () => {
+      clearTimeout(frontierHostFilterTimer);
+      frontierHostFilterTimer = setTimeout(loadFrontier, 250);
     });
 
     frontierModal.addEventListener('shown.bs.modal', loadFrontier);

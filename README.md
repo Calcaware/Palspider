@@ -58,8 +58,9 @@ deduplicated by URL, and peer lists gossip automatically.
   dialog, and any one of them can be restored or forgotten by URL, or the whole
   list can be forgotten in one step when none of them are worth restoring. A
   host filter narrows that list to one site and its subdomains, so a single
-  site's dropped URLs are quick to find. Both undo records are persisted and
-  survive a restart.
+  site's dropped URLs are quick to find. A host filter on the queued list does
+  the same for pending URLs. Both undo records are persisted and survive a
+  restart.
 - **P2P mesh** - add peer nodes from the Settings modal; queries fan out
   concurrently with a hard 2 s time budget, results merge deduplicated by URL,
   peer lists gossip on contact, and peers track last-seen status.

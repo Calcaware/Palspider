@@ -128,7 +128,8 @@ Tasks:
 - [x] Add a bulk forget action for the recent URL drop history so several remembered drops can be discarded without clearing the frontier.
 - [x] Add a bulk undo action for the recent URL drop history so several remembered drops can be restored at once.
 - [x] Add a filter for the recent URL drop history so operators can find one host's dropped URLs quickly.
-- [ ] Add a host filter for the main frontier list in the web UI so one site's queued URLs can be paged through without reading every entry.
+- [x] Add a host filter for the main frontier list in the web UI so one site's queued URLs can be paged through without reading every entry.
+- [ ] Add pagination controls to the crawl frontier dialog so operators can page through long queues.
 - [ ] Add a restart control for the crawler; pause and resume are already available.
 - [ ] Add per-domain crawl budgets and priority scheduling.
 - [ ] Add domain-level status and queue backlog display.
