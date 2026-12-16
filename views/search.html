@@ -133,6 +133,11 @@
           <div id="frontierHosts" class="mb-3"></div>
           <ul id="frontierItems" class="list-group list-group-flush small"></ul>
           <p id="frontierEmpty" class="text-secondary small mb-0 d-none">The frontier is empty.</p>
+          <div id="frontierPager" class="d-flex align-items-center justify-content-between gap-2 mt-2 d-none">
+            <button class="btn btn-sm btn-outline-secondary" id="frontierPrev" type="button">Previous</button>
+            <span class="small text-secondary" id="frontierPageInfo"></span>
+            <button class="btn btn-sm btn-outline-secondary" id="frontierNext" type="button">Next</button>
+          </div>
         </div>
       </div>
     </div>
@@ -326,6 +331,13 @@
     const frontierHostFilter = document.getElementById('frontierHostFilter');
     const frontierForgetAllUrls = document.getElementById('frontierForgetAllUrls');
     const frontierUndoAllUrls = document.getElementById('frontierUndoAllUrls');
+    const frontierPager = document.getElementById('frontierPager');
+    const frontierPrev = document.getElementById('frontierPrev');
+    const frontierNext = document.getElementById('frontierNext');
+    const frontierPageInfo = document.getElementById('frontierPageInfo');
+
+    let frontierOffset = 0;
+    const frontierLimit = 25;
 
     function showFrontierError(message) {
       frontierError.textContent = message;
@@ -337,7 +349,7 @@
       const dropFilter = frontierUrlDropFilter.value.trim();
       const hostFilter = frontierHostFilter.value.trim();
       try {
-        let queueURL = '/api/crawl/queue?limit=25';
+        let queueURL = '/api/crawl/queue?limit=' + frontierLimit + '&offset=' + frontierOffset;
         if (dropFilter) {
           queueURL += '&urlDropHost=' + encodeURIComponent(dropFilter);
         }
@@ -491,6 +503,21 @@
             ? 'No queued URLs match ' + hostFilter + '.'
             : 'The frontier is empty.';
         }
+
+        const total = data.total || 0;
+        const offset = data.offset || 0;
+        const limit = data.limit || frontierLimit;
+        if (total > 0 && offset >= total && frontierOffset > 0) {
+          frontierOffset = Math.max(0, total - limit);
+          loadFrontier();
+          return;
+        }
+        const start = total === 0 ? 0 : offset + 1;
+        const end = offset + (data.items || []).length;
+        frontierPageInfo.textContent = total === 0 ? '' : (start + '-' + end + ' of ' + total);
+        frontierPager.classList.toggle('d-none', total <= limit && offset === 0);
+        frontierPrev.disabled = offset === 0;
+        frontierNext.disabled = offset + limit >= total;
       } catch (e) {
         frontierSummary.textContent = 'Could not load the crawl frontier.';
         frontierHosts.textContent = '';
@@ -506,6 +533,7 @@
         frontierUrlDropCount.textContent = '';
         frontierForgetAllUrls.classList.add('d-none');
         frontierUndoAllUrls.classList.add('d-none');
+        frontierPager.classList.add('d-none');
       }
     }
 
@@ -693,19 +721,36 @@
       }
     });
 
+    frontierPrev.addEventListener('click', () => {
+      if (frontierOffset >= frontierLimit) {
+        frontierOffset -= frontierLimit;
+        loadFrontier();
+      }
+    });
+
+    frontierNext.addEventListener('click', () => {
+      frontierOffset += frontierLimit;
+      loadFrontier();
+    });
+
     let frontierDropFilterTimer;
     frontierUrlDropFilter.addEventListener('input', () => {
+      frontierOffset = 0;
       clearTimeout(frontierDropFilterTimer);
       frontierDropFilterTimer = setTimeout(loadFrontier, 250);
     });
 
     let frontierHostFilterTimer;
     frontierHostFilter.addEventListener('input', () => {
+      frontierOffset = 0;
       clearTimeout(frontierHostFilterTimer);
       frontierHostFilterTimer = setTimeout(loadFrontier, 250);
     });
 
-    frontierModal.addEventListener('shown.bs.modal', loadFrontier);
+    frontierModal.addEventListener('shown.bs.modal', () => {
+      frontierOffset = 0;
+      loadFrontier();
+    });
 
     async function pollStats() {
       try {

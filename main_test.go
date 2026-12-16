@@ -568,6 +568,25 @@ func TestAPICrawlQueue(t *testing.T) {
 		t.Errorf("host filter snapshot = %+v, want only example.com", snap)
 	}
 
+	resp = getResp(t, ts.URL+"/api/crawl/queue?limit=1&offset=1")
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		t.Fatalf("GET /api/crawl/queue page 2 status = %d, want 200", resp.StatusCode)
+	}
+	if got := resp.Header.Get("X-Palspider-Offset"); got != "1" {
+		t.Errorf("X-Palspider-Offset = %q, want 1", got)
+	}
+	if got := resp.Header.Get("X-Palspider-Count"); got != "1" {
+		t.Errorf("X-Palspider-Count = %q, want 1", got)
+	}
+	decodeJSON(t, resp, &snap)
+	if snap.Offset != 1 || snap.Limit != 1 || snap.Total != 2 || len(snap.Items) != 1 {
+		t.Fatalf("paged snapshot = %+v, want offset 1 limit 1 total 2 one item", snap)
+	}
+	if snap.Items[0].Host != "other.example.org" {
+		t.Errorf("second page item = %+v, want other.example.org", snap.Items[0])
+	}
+
 	for _, query := range []string{"limit=0", "limit=abc", "offset=-1", "offset=abc"} {
 		code, _, body := get(t, ts.URL+"/api/crawl/queue?"+query)
 		if code != http.StatusBadRequest {
