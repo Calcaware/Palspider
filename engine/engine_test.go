@@ -145,6 +145,67 @@ func TestQueueSnapshotFiltersRecentURLDropsByHost(t *testing.T) {
 	}
 }
 
+func TestQueueSnapshotPagesRecentURLDrops(t *testing.T) {
+	e := New(1, 10, 0, nil)
+	urls := []string{
+		"https://example.com/a",
+		"https://www.example.com/b",
+		"https://other.example.org/c",
+		"https://example.org/d",
+		"https://other.example.net/e",
+	}
+	for _, rawURL := range urls {
+		e.Seed(rawURL)
+		if !e.DropURL(rawURL) {
+			t.Fatalf("DropURL returned false for %q", rawURL)
+		}
+	}
+
+	snap := e.QueueSnapshotWithDropPage("", "", 0, 0, 1, 2)
+	if snap.URLDropsTotal != 5 || snap.URLDropsFilteredTotal != 5 {
+		t.Fatalf("drop totals = %d history, %d matched, want 5 and 5",
+			snap.URLDropsTotal, snap.URLDropsFilteredTotal)
+	}
+	if snap.URLDropsOffset != 1 || snap.URLDropsLimit != 2 {
+		t.Errorf("drop page = offset %d limit %d, want 1 and 2", snap.URLDropsOffset, snap.URLDropsLimit)
+	}
+	if len(snap.URLDrops) != 2 || snap.URLDrops[0].URL != urls[3] || snap.URLDrops[1].URL != urls[2] {
+		t.Errorf("drop page = %+v, want %q then %q", snap.URLDrops, urls[3], urls[2])
+	}
+	if snap.LastURLDrop == nil || snap.LastURLDrop.URL != urls[4] {
+		t.Errorf("last URL drop = %+v, want the newest %q", snap.LastURLDrop, urls[4])
+	}
+
+	// The host filter is applied before paging, so its page counts only matches.
+	snap = e.QueueSnapshotWithDropPage("", "example.com", 0, 0, 1, 1)
+	if snap.URLDropsTotal != 5 || snap.URLDropsFilteredTotal != 2 {
+		t.Fatalf("filtered totals = %d history, %d matched, want 5 and 2",
+			snap.URLDropsTotal, snap.URLDropsFilteredTotal)
+	}
+	if len(snap.URLDrops) != 1 || snap.URLDrops[0].URL != urls[0] {
+		t.Errorf("filtered page = %+v, want only %q", snap.URLDrops, urls[0])
+	}
+
+	// A page past the end comes back empty with the offset clamped to the end.
+	snap = e.QueueSnapshotWithDropPage("", "", 0, 0, 50, 10)
+	if len(snap.URLDrops) != 0 || snap.URLDropsOffset != 5 || snap.URLDropsFilteredTotal != 5 {
+		t.Errorf("page past the end = %+v at offset %d, want none at 5",
+			snap.URLDrops, snap.URLDropsOffset)
+	}
+
+	snap = e.QueueSnapshotWithDropPage("", "", 0, 0, -4, 2)
+	if snap.URLDropsOffset != 0 || len(snap.URLDrops) != 2 || snap.URLDrops[0].URL != urls[4] {
+		t.Errorf("negative offset = %+v at %d, want the newest two", snap.URLDrops, snap.URLDropsOffset)
+	}
+
+	// Existing callers still get the whole history.
+	snap = e.QueueSnapshotWithDropHost("", "", 0, 0)
+	if snap.URLDropsLimit != 0 || len(snap.URLDrops) != 5 || snap.URLDropsFilteredTotal != 5 {
+		t.Errorf("unpaged snapshot = %d drops with limit %d, want all 5",
+			len(snap.URLDrops), snap.URLDropsLimit)
+	}
+}
+
 func TestQueueSnapshotDropsEntriesWhenTheyAreDequeued(t *testing.T) {
 	e := New(1, 10, 0, nil)
 	e.Seed("https://example.com/page")

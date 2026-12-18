@@ -130,7 +130,8 @@ Tasks:
 - [x] Add a filter for the recent URL drop history so operators can find one host's dropped URLs quickly.
 - [x] Add a host filter for the main frontier list in the web UI so one site's queued URLs can be paged through without reading every entry.
 - [x] Add pagination controls to the crawl frontier dialog so operators can page through long queues.
-- [ ] Add pagination controls to the recent URL drop history in the frontier dialog.
+- [x] Add pagination controls to the recent URL drop history in the frontier dialog.
+- [ ] Let operators choose how many items per page each frontier list shows.
 - [ ] Add a restart control for the crawler; pause and resume are already available.
 - [ ] Add per-domain crawl budgets and priority scheduling.
 - [ ] Add domain-level status and queue backlog display.

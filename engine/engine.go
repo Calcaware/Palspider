@@ -187,19 +187,24 @@ type QueueHost struct {
 // every host in the filtered snapshot, including entries outside the returned
 // page, so callers can see the backlog without reading every item. LastDrop
 // and LastURLDrop describe the bulk and single drops that can still be undone.
+// URLDrops is one page of the recent single drops, paged independently from
+// Items.
 type QueueSnapshot struct {
-	QueueSize     int                  `json:"queueSize"`
-	Total         int                  `json:"total"`
-	Queued        int                  `json:"queued"`
-	Retrying      int                  `json:"retrying"`
-	Offset        int                  `json:"offset"`
-	Limit         int                  `json:"limit"`
-	Hosts         map[string]QueueHost `json:"hosts"`
-	LastDrop      *DroppedBatch        `json:"lastDrop,omitempty"`
-	LastURLDrop   *DroppedURL          `json:"lastUrlDrop,omitempty"`
-	URLDrops      []DroppedURL         `json:"urlDrops,omitempty"`
-	URLDropsTotal int                  `json:"urlDropsTotal"`
-	Items         []QueueItem          `json:"items"`
+	QueueSize             int                  `json:"queueSize"`
+	Total                 int                  `json:"total"`
+	Queued                int                  `json:"queued"`
+	Retrying              int                  `json:"retrying"`
+	Offset                int                  `json:"offset"`
+	Limit                 int                  `json:"limit"`
+	Hosts                 map[string]QueueHost `json:"hosts"`
+	LastDrop              *DroppedBatch        `json:"lastDrop,omitempty"`
+	LastURLDrop           *DroppedURL          `json:"lastUrlDrop,omitempty"`
+	URLDrops              []DroppedURL         `json:"urlDrops,omitempty"`
+	URLDropsTotal         int                  `json:"urlDropsTotal"`
+	URLDropsFilteredTotal int                  `json:"urlDropsFilteredTotal"`
+	URLDropsOffset        int                  `json:"urlDropsOffset"`
+	URLDropsLimit         int                  `json:"urlDropsLimit"`
+	Items                 []QueueItem          `json:"items"`
 }
 
 // DroppedBatch describes the URLs removed by the most recent non-empty bulk
@@ -1788,12 +1793,24 @@ func (e *Engine) QueueSnapshot(host string, offset, limit int) QueueSnapshot {
 // the size of the full history, even when the filter hides some records, so a
 // caller can tell a filtered list from an empty one. LastURLDrop still names
 // the newest drop overall, because the plain undo action always restores that
-// record.
+// record. The whole filtered drop history is returned.
 func (e *Engine) QueueSnapshotWithDropHost(host, urlDropHost string, offset, limit int) QueueSnapshot {
+	return e.QueueSnapshotWithDropPage(host, urlDropHost, offset, limit, 0, 0)
+}
+
+// QueueSnapshotWithDropPage pages the recent single URL drop history separately
+// from the frontier. dropOffset skips matching drops and dropLimit caps the
+// page; a dropLimit <= 0 returns the whole filtered history. URLDropsTotal stays
+// the size of the full history, while URLDropsFilteredTotal counts the records
+// left after urlDropHost is applied.
+func (e *Engine) QueueSnapshotWithDropPage(host, urlDropHost string, offset, limit, dropOffset, dropLimit int) QueueSnapshot {
 	host = strings.Trim(strings.ToLower(strings.TrimSpace(host)), ".")
 	urlDropHost = strings.Trim(strings.ToLower(strings.TrimSpace(urlDropHost)), ".")
 	if offset < 0 {
 		offset = 0
+	}
+	if dropOffset < 0 {
+		dropOffset = 0
 	}
 
 	e.mu.Lock()
@@ -1836,6 +1853,14 @@ func (e *Engine) QueueSnapshotWithDropHost(host, urlDropHost string, offset, lim
 	if urlDropHost != "" {
 		urlDrops = filterURLDropsByHost(urlDrops, urlDropHost)
 	}
+	urlDropsFilteredTotal := len(urlDrops)
+	if dropOffset > urlDropsFilteredTotal {
+		dropOffset = urlDropsFilteredTotal
+	}
+	urlDrops = urlDrops[dropOffset:]
+	if dropLimit > 0 && len(urlDrops) > dropLimit {
+		urlDrops = urlDrops[:dropLimit]
+	}
 
 	sort.Slice(items, func(i, j int) bool {
 		if items[i].Host != items[j].Host {
@@ -1852,18 +1877,21 @@ func (e *Engine) QueueSnapshotWithDropHost(host, urlDropHost string, offset, lim
 		items = items[:limit]
 	}
 	return QueueSnapshot{
-		QueueSize:     len(e.urlChan) + len(e.priorityChan),
-		Total:         total,
-		Queued:        queued,
-		Retrying:      retrying,
-		Offset:        offset,
-		Limit:         limit,
-		Hosts:         hosts,
-		LastDrop:      lastDrop,
-		LastURLDrop:   lastURLDrop,
-		URLDrops:      urlDrops,
-		URLDropsTotal: urlDropsTotal,
-		Items:         items,
+		QueueSize:             len(e.urlChan) + len(e.priorityChan),
+		Total:                 total,
+		Queued:                queued,
+		Retrying:              retrying,
+		Offset:                offset,
+		Limit:                 limit,
+		Hosts:                 hosts,
+		LastDrop:              lastDrop,
+		LastURLDrop:           lastURLDrop,
+		URLDrops:              urlDrops,
+		URLDropsTotal:         urlDropsTotal,
+		URLDropsFilteredTotal: urlDropsFilteredTotal,
+		URLDropsOffset:        dropOffset,
+		URLDropsLimit:         dropLimit,
+		Items:                 items,
 	}
 }
 

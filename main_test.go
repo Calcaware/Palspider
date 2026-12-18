@@ -122,6 +122,9 @@ func TestHomePage(t *testing.T) {
 	if !strings.Contains(body, `id="frontierUrlDropFilter"`) {
 		t.Error("GET / body missing the recent URL drop filter")
 	}
+	if !strings.Contains(body, `id="frontierUrlDropPager"`) {
+		t.Error("GET / body missing the recent URL drop pager")
+	}
 }
 
 func TestNotFound(t *testing.T) {
@@ -1267,6 +1270,77 @@ func TestAPICrawlQueueFiltersURLDropHistory(t *testing.T) {
 	if snap.URLDropsTotal != 3 || len(snap.URLDrops) != 3 {
 		t.Errorf("unfiltered drops = %+v (total %d), want all 3",
 			snap.URLDrops, snap.URLDropsTotal)
+	}
+}
+
+func TestAPICrawlQueuePagesURLDropHistory(t *testing.T) {
+	ts, e, done := newTestServerE(t)
+	defer done()
+
+	e.Pause()
+	urls := []string{
+		"https://example.com/a",
+		"https://www.example.com/b",
+		"https://example.org/c",
+		"https://other.example.net/d",
+	}
+	for _, rawURL := range urls {
+		e.Seed(rawURL)
+	}
+	for _, rawURL := range urls {
+		resp := postJSON(t, ts.URL+"/api/crawl/queue/drop", `{"url":"`+rawURL+`"}`)
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			t.Fatalf("drop %s status = %d, want 200", rawURL, resp.StatusCode)
+		}
+		resp.Body.Close()
+	}
+
+	resp := getResp(t, ts.URL+"/api/crawl/queue?urlDropLimit=2&urlDropOffset=1")
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		t.Fatalf("paged queue status = %d, want 200", resp.StatusCode)
+	}
+	if count := resp.Header.Get("X-Palspider-URLDrop-Count"); count != "2" {
+		t.Errorf("drop count header = %q, want 2", count)
+	}
+	if total := resp.Header.Get("X-Palspider-URLDrop-Total"); total != "4" {
+		t.Errorf("drop total header = %q, want 4", total)
+	}
+	var snap engine.QueueSnapshot
+	decodeJSON(t, resp, &snap)
+	if snap.URLDropsTotal != 4 || snap.URLDropsFilteredTotal != 4 ||
+		snap.URLDropsOffset != 1 || snap.URLDropsLimit != 2 {
+		t.Fatalf("drop paging metadata = %+v, want 4/4 at 1 with limit 2", snap)
+	}
+	if len(snap.URLDrops) != 2 || snap.URLDrops[0].URL != urls[2] || snap.URLDrops[1].URL != urls[1] {
+		t.Fatalf("drop page = %+v, want %q then %q", snap.URLDrops, urls[2], urls[1])
+	}
+
+	resp = getResp(t, ts.URL+"/api/crawl/queue?urlDropHost=example.com&urlDropLimit=1&urlDropOffset=1")
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		t.Fatalf("filtered page status = %d, want 200", resp.StatusCode)
+	}
+	if total := resp.Header.Get("X-Palspider-URLDrop-Total"); total != "2" {
+		t.Errorf("filtered drop total header = %q, want 2", total)
+	}
+	decodeJSON(t, resp, &snap)
+	if snap.URLDropsTotal != 4 || snap.URLDropsFilteredTotal != 2 || len(snap.URLDrops) != 1 ||
+		snap.URLDrops[0].URL != urls[0] {
+		t.Fatalf("filtered page = %+v, want the older example.com drop from 2 matches", snap.URLDrops)
+	}
+
+	for _, query := range []string{
+		"?urlDropLimit=0",
+		"?urlDropLimit=oops",
+		"?urlDropOffset=-1",
+		"?urlDropOffset=oops",
+	} {
+		code, _, _ := get(t, ts.URL+"/api/crawl/queue"+query)
+		if code != http.StatusBadRequest {
+			t.Errorf("GET /api/crawl/queue%s = %d, want 400", query, code)
+		}
 	}
 }
 

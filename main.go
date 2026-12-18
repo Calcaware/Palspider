@@ -651,7 +651,8 @@ func handleCrawlStatus(e *engine.Engine) http.HandlerFunc {
 // ones parked on a retry window. limit defaults to 100 and clamps to
 // [1, 1000], offset must be >= 0, host optionally narrows the snapshot to one
 // host and its subdomains, and urlDropHost optionally narrows the recent single
-// URL drop history without changing the frontier filter.
+// URL drop history without changing the frontier filter. urlDropOffset and
+// urlDropLimit page that history separately from the frontier items.
 func handleAPICrawlQueue(e *engine.Engine) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		limit := 100
@@ -675,14 +676,39 @@ func handleAPICrawlQueue(e *engine.Engine) http.HandlerFunc {
 			}
 			offset = v
 		}
+		urlDropLimit := 100
+		if l := r.URL.Query().Get("urlDropLimit"); l != "" {
+			v, err := strconv.Atoi(l)
+			if err != nil || v < 1 {
+				writeJSONError(w, http.StatusBadRequest, "urlDropLimit must be an integer >= 1")
+				return
+			}
+			if v > 100 {
+				v = 100
+			}
+			urlDropLimit = v
+		}
+		urlDropOffset := 0
+		if o := r.URL.Query().Get("urlDropOffset"); o != "" {
+			v, err := strconv.Atoi(o)
+			if err != nil || v < 0 {
+				writeJSONError(w, http.StatusBadRequest, "urlDropOffset must be an integer >= 0")
+				return
+			}
+			urlDropOffset = v
+		}
 		host := strings.TrimSpace(r.URL.Query().Get("host"))
 		urlDropHost := strings.TrimSpace(r.URL.Query().Get("urlDropHost"))
 
-		snapshot := e.QueueSnapshotWithDropHost(host, urlDropHost, offset, limit)
+		snapshot := e.QueueSnapshotWithDropPage(host, urlDropHost, offset, limit, urlDropOffset, urlDropLimit)
 		w.Header().Set("X-Palspider-Count", strconv.Itoa(len(snapshot.Items)))
 		w.Header().Set("X-Palspider-Offset", strconv.Itoa(snapshot.Offset))
 		w.Header().Set("X-Palspider-Limit", strconv.Itoa(snapshot.Limit))
 		w.Header().Set("X-Palspider-Total", strconv.Itoa(snapshot.Total))
+		w.Header().Set("X-Palspider-URLDrop-Count", strconv.Itoa(len(snapshot.URLDrops)))
+		w.Header().Set("X-Palspider-URLDrop-Offset", strconv.Itoa(snapshot.URLDropsOffset))
+		w.Header().Set("X-Palspider-URLDrop-Limit", strconv.Itoa(snapshot.URLDropsLimit))
+		w.Header().Set("X-Palspider-URLDrop-Total", strconv.Itoa(snapshot.URLDropsFilteredTotal))
 		writeJSON(w, http.StatusOK, snapshot)
 	}
 }

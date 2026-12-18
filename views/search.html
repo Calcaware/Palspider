@@ -125,6 +125,11 @@
               </div>
             </div>
             <ul id="frontierUrlDropList" class="list-group list-group-flush small"></ul>
+            <div id="frontierUrlDropPager" class="d-flex align-items-center justify-content-between gap-2 mt-1 d-none">
+              <button class="btn btn-sm btn-outline-secondary" id="frontierUrlDropPrev" type="button">Previous</button>
+              <span class="small text-secondary" id="frontierUrlDropPageInfo"></span>
+              <button class="btn btn-sm btn-outline-secondary" id="frontierUrlDropNext" type="button">Next</button>
+            </div>
           </div>
           <div class="d-flex align-items-center gap-2 mb-2">
             <p class="small text-secondary mb-0 flex-grow-1">Queued URLs</p>
@@ -335,9 +340,15 @@
     const frontierPrev = document.getElementById('frontierPrev');
     const frontierNext = document.getElementById('frontierNext');
     const frontierPageInfo = document.getElementById('frontierPageInfo');
+    const frontierUrlDropPager = document.getElementById('frontierUrlDropPager');
+    const frontierUrlDropPrev = document.getElementById('frontierUrlDropPrev');
+    const frontierUrlDropNext = document.getElementById('frontierUrlDropNext');
+    const frontierUrlDropPageInfo = document.getElementById('frontierUrlDropPageInfo');
 
     let frontierOffset = 0;
     const frontierLimit = 25;
+    let urlDropOffset = 0;
+    const urlDropLimit = 10;
 
     function showFrontierError(message) {
       frontierError.textContent = message;
@@ -349,7 +360,8 @@
       const dropFilter = frontierUrlDropFilter.value.trim();
       const hostFilter = frontierHostFilter.value.trim();
       try {
-        let queueURL = '/api/crawl/queue?limit=' + frontierLimit + '&offset=' + frontierOffset;
+        let queueURL = '/api/crawl/queue?limit=' + frontierLimit + '&offset=' + frontierOffset +
+          '&urlDropLimit=' + urlDropLimit + '&urlDropOffset=' + urlDropOffset;
         if (dropFilter) {
           queueURL += '&urlDropHost=' + encodeURIComponent(dropFilter);
         }
@@ -382,15 +394,30 @@
         }
 
         const urlDrops = data.urlDrops || [];
-        const totalUrlDrops = typeof data.urlDropsTotal === 'number' ? data.urlDropsTotal : urlDrops.length;
-        const showUrlDrops = urlDrops.length > 0 || (dropFilter !== '' && totalUrlDrops > 0);
+        const historyTotal = typeof data.urlDropsTotal === 'number' ? data.urlDropsTotal : urlDrops.length;
+        const dropTotal = typeof data.urlDropsFilteredTotal === 'number' ? data.urlDropsFilteredTotal : urlDrops.length;
+        const dropOffset = typeof data.urlDropsOffset === 'number' ? data.urlDropsOffset : 0;
+        const dropLimit = typeof data.urlDropsLimit === 'number' && data.urlDropsLimit > 0
+          ? data.urlDropsLimit : urlDropLimit;
+        if (dropOffset > 0 && dropOffset >= dropTotal) {
+          urlDropOffset = dropTotal > 0 ? Math.max(0, dropTotal - dropLimit) : 0;
+          loadFrontier();
+          return;
+        }
+        const dropStart = dropTotal === 0 ? 0 : dropOffset + 1;
+        const dropEnd = dropOffset + urlDrops.length;
+        const showUrlDrops = urlDrops.length > 0 || (dropFilter !== '' && dropTotal > 0);
         frontierUrlDrops.classList.toggle('d-none', !showUrlDrops);
-        frontierUrlDropCount.textContent = dropFilter && totalUrlDrops > urlDrops.length
-          ? ' (showing ' + urlDrops.length + ' of ' + totalUrlDrops + ')'
-          : '';
-        frontierForgetAllUrls.classList.toggle('d-none', totalUrlDrops < 2);
-        frontierUndoAllUrls.classList.toggle('d-none', totalUrlDrops < 2);
-        frontierUndoAllUrls.textContent = totalUrlDrops < 2 ? 'Undo all' : 'Undo all (' + totalUrlDrops + ')';
+        let dropCountLabel = '';
+        if (dropTotal > dropLimit || dropOffset > 0) {
+          dropCountLabel = ' (showing ' + dropStart + '-' + dropEnd + ' of ' + dropTotal + ')';
+        } else if (dropFilter && dropTotal < historyTotal) {
+          dropCountLabel = ' (' + dropTotal + ' of ' + historyTotal + ' drops)';
+        }
+        frontierUrlDropCount.textContent = dropCountLabel;
+        frontierForgetAllUrls.classList.toggle('d-none', historyTotal < 2);
+        frontierUndoAllUrls.classList.toggle('d-none', historyTotal < 2);
+        frontierUndoAllUrls.textContent = historyTotal < 2 ? 'Undo all' : 'Undo all (' + historyTotal + ')';
         frontierUrlDropList.textContent = '';
         urlDrops.forEach(drop => {
           const li = document.createElement('li');
@@ -419,9 +446,13 @@
         if (urlDrops.length === 0 && showUrlDrops) {
           const li = document.createElement('li');
           li.className = 'list-group-item px-0 py-1 text-secondary';
-          li.textContent = 'No dropped URLs match ' + dropFilter + '.';
+          li.textContent = dropFilter ? 'No dropped URLs match ' + dropFilter + '.' : 'No dropped URLs are remembered.';
           frontierUrlDropList.appendChild(li);
         }
+        frontierUrlDropPageInfo.textContent = dropStart + '-' + dropEnd + ' of ' + dropTotal;
+        frontierUrlDropPager.classList.toggle('d-none', dropTotal <= dropLimit && dropOffset === 0);
+        frontierUrlDropPrev.disabled = dropOffset === 0;
+        frontierUrlDropNext.disabled = dropOffset + dropLimit >= dropTotal;
 
         frontierHosts.textContent = '';
         const hosts = Object.entries(data.hosts || {})
@@ -507,11 +538,12 @@
         const total = data.total || 0;
         const offset = data.offset || 0;
         const limit = data.limit || frontierLimit;
-        if (total > 0 && offset >= total && frontierOffset > 0) {
-          frontierOffset = Math.max(0, total - limit);
+        if (offset > 0 && offset >= total) {
+          frontierOffset = total > 0 ? Math.max(0, total - limit) : 0;
           loadFrontier();
           return;
         }
+        frontierOffset = offset;
         const start = total === 0 ? 0 : offset + 1;
         const end = offset + (data.items || []).length;
         frontierPageInfo.textContent = total === 0 ? '' : (start + '-' + end + ' of ' + total);
@@ -531,6 +563,7 @@
         frontierUrlDrops.classList.add('d-none');
         frontierUrlDropList.textContent = '';
         frontierUrlDropCount.textContent = '';
+        frontierUrlDropPager.classList.add('d-none');
         frontierForgetAllUrls.classList.add('d-none');
         frontierUndoAllUrls.classList.add('d-none');
         frontierPager.classList.add('d-none');
@@ -722,8 +755,8 @@
     });
 
     frontierPrev.addEventListener('click', () => {
-      if (frontierOffset >= frontierLimit) {
-        frontierOffset -= frontierLimit;
+      if (frontierOffset > 0) {
+        frontierOffset = Math.max(0, frontierOffset - frontierLimit);
         loadFrontier();
       }
     });
@@ -733,9 +766,22 @@
       loadFrontier();
     });
 
+    frontierUrlDropPrev.addEventListener('click', () => {
+      if (urlDropOffset > 0) {
+        urlDropOffset = Math.max(0, urlDropOffset - urlDropLimit);
+        loadFrontier();
+      }
+    });
+
+    frontierUrlDropNext.addEventListener('click', () => {
+      urlDropOffset += urlDropLimit;
+      loadFrontier();
+    });
+
     let frontierDropFilterTimer;
     frontierUrlDropFilter.addEventListener('input', () => {
       frontierOffset = 0;
+      urlDropOffset = 0;
       clearTimeout(frontierDropFilterTimer);
       frontierDropFilterTimer = setTimeout(loadFrontier, 250);
     });
@@ -749,6 +795,7 @@
 
     frontierModal.addEventListener('shown.bs.modal', () => {
       frontierOffset = 0;
+      urlDropOffset = 0;
       loadFrontier();
     });
 

@@ -355,6 +355,8 @@ Query parameters:
 | `offset` | `0` | `>= 0` | Number of matching items to skip. Negative or non-numeric values are `400` errors. |
 | `host` | unset | any host name | Restricts the snapshot to a host and its subdomains, such as `example.com`. Unset means every host. |
 | `urlDropHost` | unset | any host name | Restricts the recent single URL drop history to a host and its subdomains. It does not change which frontier items are returned, and `lastUrlDrop` still names the newest drop overall. |
+| `urlDropLimit` | `100` | `1` to `100` | Maximum number of drop records returned. Values above `100` are clamped; non-numeric or less than `1` are `400` errors. |
+| `urlDropOffset` | `0` | `>= 0` | Number of matching drop records to skip. Negative or non-numeric values are `400` errors. |
 
 ```json
 {
@@ -374,6 +376,9 @@ Query parameters:
     {"url": "https://example.net/old", "at": "2026-10-28T08:10:00Z"}
   ],
   "urlDropsTotal": 2,
+  "urlDropsFilteredTotal": 2,
+  "urlDropsOffset": 0,
+  "urlDropsLimit": 100,
   "items": [
     {"url": "https://example.com/next", "host": "example.com", "depth": 1, "status": "queued"},
     {"url": "https://example.com/broken", "host": "example.com", "depth": 2, "status": "retrying", "retryAt": "2026-10-28T09:12:05Z", "inSeconds": 3480}
@@ -389,12 +394,15 @@ item also carries `retryAt` (RFC 3339) and `inSeconds`, which counts down to
 the retry and is omitted once the window has opened. Items that a worker is
 currently fetching are not listed. `lastDrop` describes the most recent
 non-empty bulk host drop that can still be undone, while `lastUrlDrop` holds the
-most recent single URL drop. `urlDrops` lists the recent single drops, newest
-first, with at most 100 entries. `urlDropsTotal` is the size of the full history
-before any `urlDropHost` filter, so an empty filtered list can be told apart
-from an empty history. It is always present; the other drop fields are omitted
-when there is nothing to restore. All of these records are persisted, so they
-are still reported after a restart.
+most recent single URL drop. `urlDrops` lists one page of the recent single
+drops, newest first. `urlDropsTotal` is the size of the full history before any
+`urlDropHost` filter, while `urlDropsFilteredTotal` counts the records left
+after the filter. `urlDropsOffset` and `urlDropsLimit` report the page actually
+returned, with the offset clamped to the end when it runs past the list. The
+drop page is independent of the frontier `offset` and `limit`. These total and
+page fields are always present; the drop records themselves are omitted when
+there is nothing to restore. All of these records are persisted, so they are
+still reported after a restart.
 Their `at` fields are RFC 3339 times. Use `POST /api/crawl/queue/undo/discard`
 or `POST /api/crawl/queue/undo/url/discard` to forget the newest record of either
 kind without changing the frontier. The single URL discard also accepts a `url`
@@ -403,11 +411,15 @@ body to forget one selected record from the history, and
 
 Pagination metadata is also reported in the response headers:
 `X-Palspider-Count`, `X-Palspider-Offset`, `X-Palspider-Limit`, and
-`X-Palspider-Total`.
+`X-Palspider-Total` for the frontier, and `X-Palspider-URLDrop-Count`,
+`X-Palspider-URLDrop-Offset`, `X-Palspider-URLDrop-Limit`, and
+`X-Palspider-URLDrop-Total` for the drop history. The drop headers use the
+filtered total.
 
 ```sh
 curl 'http://localhost:3000/api/crawl/queue?host=example.com&limit=20'
 curl 'http://localhost:3000/api/crawl/queue?urlDropHost=example.com'
+curl 'http://localhost:3000/api/crawl/queue?urlDropHost=example.com&urlDropLimit=10&urlDropOffset=10'
 ```
 
 ### `POST /api/crawl/queue/drop`
