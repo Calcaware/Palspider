@@ -125,6 +125,12 @@ func TestHomePage(t *testing.T) {
 	if !strings.Contains(body, `id="frontierUrlDropPager"`) {
 		t.Error("GET / body missing the recent URL drop pager")
 	}
+	if !strings.Contains(body, `id="frontierPageSize"`) {
+		t.Error("GET / body missing the frontier page size selector")
+	}
+	if !strings.Contains(body, `id="urlDropPageSize"`) {
+		t.Error("GET / body missing the recent URL drop page size selector")
+	}
 }
 
 func TestNotFound(t *testing.T) {

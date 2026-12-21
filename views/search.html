@@ -119,6 +119,13 @@
             <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
               <p class="small text-secondary mb-0 flex-grow-1">Recent single URL drops<span id="frontierUrlDropCount"></span></p>
               <input type="search" id="frontierUrlDropFilter" class="form-control form-control-sm flex-shrink-0" placeholder="Filter by host" aria-label="Filter recent URL drops by host" autocomplete="off" style="max-width: 170px;">
+              <select id="urlDropPageSize" class="form-select form-select-sm flex-shrink-0" aria-label="Recent URL drops per page" title="Recent URL drops per page" style="max-width: 90px;">
+                <option value="5">5</option>
+                <option value="10" selected>10</option>
+                <option value="25">25</option>
+                <option value="50">50</option>
+                <option value="100">100</option>
+              </select>
               <div class="btn-group btn-group-sm flex-shrink-0">
                 <button class="btn btn-outline-warning d-none" id="frontierUndoAllUrls" type="button" title="Restore every remembered dropped URL, not only the filtered ones">Undo all</button>
                 <button class="btn btn-outline-secondary d-none" id="frontierForgetAllUrls" type="button" title="Forget every remembered dropped URL, not only the filtered ones">Forget all</button>
@@ -134,6 +141,12 @@
           <div class="d-flex align-items-center gap-2 mb-2">
             <p class="small text-secondary mb-0 flex-grow-1">Queued URLs</p>
             <input type="search" id="frontierHostFilter" class="form-control form-control-sm flex-shrink-0" placeholder="Filter by host" aria-label="Filter frontier by host" autocomplete="off" style="max-width: 170px;">
+            <select id="frontierPageSize" class="form-select form-select-sm flex-shrink-0" aria-label="Queued URLs per page" title="Queued URLs per page" style="max-width: 90px;">
+              <option value="10">10</option>
+              <option value="25" selected>25</option>
+              <option value="50">50</option>
+              <option value="100">100</option>
+            </select>
           </div>
           <div id="frontierHosts" class="mb-3"></div>
           <ul id="frontierItems" class="list-group list-group-flush small"></ul>
@@ -334,6 +347,8 @@
     const frontierUrlDropCount = document.getElementById('frontierUrlDropCount');
     const frontierUrlDropFilter = document.getElementById('frontierUrlDropFilter');
     const frontierHostFilter = document.getElementById('frontierHostFilter');
+    const frontierPageSize = document.getElementById('frontierPageSize');
+    const urlDropPageSize = document.getElementById('urlDropPageSize');
     const frontierForgetAllUrls = document.getElementById('frontierForgetAllUrls');
     const frontierUndoAllUrls = document.getElementById('frontierUndoAllUrls');
     const frontierPager = document.getElementById('frontierPager');
@@ -345,10 +360,18 @@
     const frontierUrlDropNext = document.getElementById('frontierUrlDropNext');
     const frontierUrlDropPageInfo = document.getElementById('frontierUrlDropPageInfo');
 
+    function savedPageSize(select, key, fallback) {
+      const saved = localStorage.getItem(key);
+      const options = Array.from(select.options).map(option => option.value);
+      const value = options.includes(saved) ? saved : String(fallback);
+      select.value = value;
+      return Number(value);
+    }
+
     let frontierOffset = 0;
-    const frontierLimit = 25;
+    let frontierLimit = savedPageSize(frontierPageSize, 'palspider-frontier-page-size', 25);
     let urlDropOffset = 0;
-    const urlDropLimit = 10;
+    let urlDropLimit = savedPageSize(urlDropPageSize, 'palspider-url-drop-page-size', 10);
 
     function showFrontierError(message) {
       frontierError.textContent = message;
@@ -775,6 +798,20 @@
 
     frontierUrlDropNext.addEventListener('click', () => {
       urlDropOffset += urlDropLimit;
+      loadFrontier();
+    });
+
+    frontierPageSize.addEventListener('change', () => {
+      frontierLimit = Number(frontierPageSize.value);
+      localStorage.setItem('palspider-frontier-page-size', frontierPageSize.value);
+      frontierOffset = 0;
+      loadFrontier();
+    });
+
+    urlDropPageSize.addEventListener('change', () => {
+      urlDropLimit = Number(urlDropPageSize.value);
+      localStorage.setItem('palspider-url-drop-page-size', urlDropPageSize.value);
+      urlDropOffset = 0;
       loadFrontier();
     });
 

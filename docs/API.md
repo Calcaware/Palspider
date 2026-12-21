@@ -345,7 +345,9 @@ This is what the web UI polls every three seconds.
 
 Lists the URLs waiting in the crawl frontier, including links parked on a
 retry window and seeds that have not been fetched yet. The Frontier dialog in
-the web UI shows the same data.
+the web UI shows the same data and lets the operator pick how many frontier
+items and recent URL drops each page holds. Those two page sizes are remembered
+in the browser.
 
 Query parameters:
 
